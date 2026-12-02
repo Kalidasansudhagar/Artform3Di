@@ -49,7 +49,8 @@ class AccountController extends Controller
             ]);
         }
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        // Customer accounts only — the admin signs in separately at /admin/login.
+        if (! Auth::guard('web')->attempt([...$credentials, 'is_admin' => false], $request->boolean('remember'))) {
             RateLimiter::hit($key, 60);
             throw ValidationException::withMessages(['email' => 'These details don’t match an account. Check your email and password.']);
         }
@@ -85,7 +86,7 @@ class AccountController extends Controller
             'password' => $data['password'],
         ]);
 
-        Auth::login($user, true);
+        Auth::guard('web')->login($user, true);
         $request->session()->regenerate();
 
         return $this->redirectTo($request, redirect()->intended(route('account'))->getTargetUrl());
@@ -93,8 +94,9 @@ class AccountController extends Controller
 
     public function logout(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
+        // Only the customer sign-in ends; an admin signed in to /admin stays signed in.
+        Auth::guard('web')->logout();
+        $request->session()->regenerate();
         $request->session()->regenerateToken();
 
         return redirect()->route('home');

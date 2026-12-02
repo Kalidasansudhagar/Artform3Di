@@ -38,7 +38,15 @@ return [
     */
 
     'guards' => [
+        // Website customers.
         'web' => [
+            'driver' => 'session',
+            'provider' => 'users',
+        ],
+
+        // Admin panel: a separate sign-in, so signing in to /admin does not sign
+        // you in on the website (and the other way round).
+        'admin' => [
             'driver' => 'session',
             'provider' => 'users',
         ],

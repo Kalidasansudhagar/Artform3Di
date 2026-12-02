@@ -86,7 +86,7 @@ class ShopFlowTest extends TestCase
         $this->get('/checkout')->assertRedirect('/login');
 
         $this->actingAs($this->customer());
-        $this->get('/admin')->assertForbidden();
+        $this->get('/admin')->assertRedirect('/admin/login');
         $this->get('/login')->assertRedirect('/account');
         // A signed-in customer can still reach the admin sign-in page.
         $this->get('/admin/login')->assertOk();
@@ -134,7 +134,7 @@ class ShopFlowTest extends TestCase
         $admin = $this->admin();
 
         // Admin creates a product…
-        $this->actingAs($admin)->post('/admin/products', [
+        $this->actingAs($admin, 'admin')->post('/admin/products', [
             'name' => 'Lotus Lamp', 'category' => 'home-desk-decor', 'price' => 2500, 'summary' => 'A lamp.', 'is_active' => 1,
         ])->assertRedirect();
         $this->post('/admin/logout');
@@ -165,7 +165,7 @@ class ShopFlowTest extends TestCase
         $this->get('/account')->assertSee($order->number)->assertSee('₹5,000');
 
         // Admin sees and updates it; the customer sees the new status.
-        $this->actingAs($admin);
+        $this->actingAs($admin, 'admin');
         $this->get('/admin/orders')->assertOk()->assertSee($order->number)->assertSee('Priya Raman');
         $this->get("/admin/orders/{$order->id}")->assertOk()->assertSee('Lotus Lamp')->assertSee('Gift wrap please')->assertSee('12 Lake View Road');
         $this->get('/admin')->assertOk()->assertSee('Orders to confirm');

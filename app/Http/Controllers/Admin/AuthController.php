@@ -16,7 +16,7 @@ class AuthController extends Controller
     public function create(Request $request): View|RedirectResponse
     {
         // A signed-in customer can still reach this page to sign in as an admin.
-        if ($request->user()?->is_admin) {
+        if (Auth::guard('admin')->user()?->is_admin) {
             return redirect()->route('admin.dashboard');
         }
 
@@ -38,7 +38,7 @@ class AuthController extends Controller
             ]);
         }
 
-        if (! Auth::attempt([...$credentials, 'is_admin' => true], $request->boolean('remember'))) {
+        if (! Auth::guard('admin')->attempt([...$credentials, 'is_admin' => true], $request->boolean('remember'))) {
             RateLimiter::hit($key, 60);
             throw ValidationException::withMessages(['email' => 'These details do not match an admin account.']);
         }
@@ -54,8 +54,9 @@ class AuthController extends Controller
 
     public function destroy(Request $request): RedirectResponse
     {
-        Auth::logout();
-        $request->session()->invalidate();
+        // Only the admin sign-in ends; a customer signed in on the website stays signed in.
+        Auth::guard('admin')->logout();
+        $request->session()->regenerate();
         $request->session()->regenerateToken();
 
         return redirect()->route('admin.login')->with('status', 'You have been signed out.');

@@ -32,7 +32,7 @@ class DynamicContentTest extends TestCase
 
     public function test_settings_drive_every_phone_whatsapp_and_address_on_the_site(): void
     {
-        $this->actingAs($this->admin())->put('/admin/settings', [
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', [
             'contact_phone' => '98765 43210',
             'contact_address' => 'Plot 7, Test Street, Chennai',
             'contact_email' => 'studio@example.test',
@@ -60,7 +60,7 @@ class DynamicContentTest extends TestCase
 
     public function test_cleared_settings_show_to_be_confirmed_instead_of_old_values(): void
     {
-        $this->actingAs($this->admin())->put('/admin/settings', ['contact_phone' => '', 'contact_address' => '']);
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['contact_phone' => '', 'contact_address' => '']);
 
         $this->get('/contact')->assertSee('Phone / WhatsApp to be confirmed')->assertSee('Address to be confirmed')->assertDontSee('63812 98393');
         $this->get('/')->assertDontSee('wa.me', false);
@@ -74,7 +74,7 @@ class DynamicContentTest extends TestCase
         $this->get('/shop')->assertSee('Desk Organiser')->assertSee('₹1,499');
         $this->get('/shop/desk-organiser')->assertOk()->assertSee('Holds pens, cards and a phone.')->assertSee('PETG, matte black');
 
-        $this->actingAs($this->admin())->put("/admin/products/{$product->id}", [
+        $this->actingAs($this->admin(), 'admin')->put("/admin/products/{$product->id}", [
             'name' => 'Desk Organiser Pro', 'category' => 'home-desk-decor', 'price' => '', 'is_active' => 1,
         ]);
 
@@ -87,12 +87,12 @@ class DynamicContentTest extends TestCase
         $product = $this->product();
         $admin = $this->admin();
 
-        $this->actingAs($admin)->put("/admin/products/{$product->id}", ['name' => 'Desk Organiser', 'category' => 'home-desk-decor', 'is_active' => 0]);
+        $this->actingAs($admin, 'admin')->put("/admin/products/{$product->id}", ['name' => 'Desk Organiser', 'category' => 'home-desk-decor', 'is_active' => 0]);
         $this->get('/')->assertDontSee('Desk Organiser');
         $this->get('/shop')->assertDontSee('Desk Organiser');
         $this->get('/shop/desk-organiser')->assertNotFound();
 
-        $this->actingAs($admin)->delete("/admin/products/{$product->id}");
+        $this->actingAs($admin, 'admin')->delete("/admin/products/{$product->id}");
         $this->get('/shop/desk-organiser')->assertNotFound();
     }
 
@@ -110,13 +110,13 @@ class DynamicContentTest extends TestCase
     public function test_project_changes_appear_on_home_and_3d_printing_pages(): void
     {
         $admin = $this->admin();
-        $this->actingAs($admin)->post('/admin/projects', ['title' => 'Sensor Housing', 'category' => 'Product Development', 'summary' => 'Enclosure for a sensor board.', 'is_active' => 1]);
+        $this->actingAs($admin, 'admin')->post('/admin/projects', ['title' => 'Sensor Housing', 'category' => 'Product Development', 'summary' => 'Enclosure for a sensor board.', 'is_active' => 1]);
         $project = Project::query()->sole();
 
         $this->get('/')->assertSee('Sensor Housing')->assertSee('Enclosure for a sensor board.');
         $this->get('/services')->assertSee('Sensor Housing');
 
-        $this->actingAs($admin)->put("/admin/projects/{$project->id}", ['title' => 'Sensor Housing', 'category' => 'Product Development', 'summary' => 'Enclosure for a sensor board.', 'is_active' => 0]);
+        $this->actingAs($admin, 'admin')->put("/admin/projects/{$project->id}", ['title' => 'Sensor Housing', 'category' => 'Product Development', 'summary' => 'Enclosure for a sensor board.', 'is_active' => 0]);
         $this->get('/')->assertDontSee('Sensor Housing');
         $this->get('/services')->assertDontSee('Sensor Housing');
     }

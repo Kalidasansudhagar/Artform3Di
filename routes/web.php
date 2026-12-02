@@ -81,7 +81,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
     Route::get('login', [Admin\AuthController::class, 'create'])->name('login');
     Route::post('login', [Admin\AuthController::class, 'store'])->middleware('throttle:10,1')->name('login.store');
 
-    Route::middleware(['auth', 'can:access-admin'])->group(function () {
+    // auth:admin also makes "admin" the active guard, so auth()->user() and the gate use the admin sign-in.
+    Route::middleware(['auth:admin', 'can:access-admin'])->group(function () {
         Route::post('logout', [Admin\AuthController::class, 'destroy'])->name('logout');
         Route::get('/', Admin\DashboardController::class)->name('dashboard');
         Route::resource('orders', Admin\OrderController::class)->only(['index', 'show', 'update']);

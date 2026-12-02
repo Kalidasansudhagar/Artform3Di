@@ -40,12 +40,7 @@
             <p class="max-w-md text-sm leading-relaxed break-all text-ink/60" data-reveal data-delay="0.4">Signed in as <span class="text-ink">{{ $user->email }}</span></p>
         </div>
 
-        @if ($user->is_admin)
-            <p class="mt-6 flex items-start gap-3 bg-bone px-4 py-3 text-sm leading-relaxed">
-                <x-icon name="shield-check" class="mt-0.5 shrink-0 text-brass" />
-                <span>You’re signed in with the <strong>admin</strong> account. To see the shop as a customer, sign out and sign in with a customer account. <a href="{{ route('admin.dashboard') }}" class="underline">Go to the admin panel</a></span>
-            </p>
-        @endif
+
 
         <div class="mt-6 grid gap-8 sm:mt-12 lg:grid-cols-12 lg:gap-16">
             {{-- Navigation (scrolling pills on phones, sidebar on desktop) --}}

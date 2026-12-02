@@ -72,13 +72,47 @@ class CustomerAccountTest extends TestCase
         $this->get(route('account.orders.show', $order))->assertSee('This order was cancelled');
     }
 
-    public function test_admin_using_the_shop_sees_a_notice_and_account_icon_shows_on_mobile(): void
+    public function test_admin_and_customer_sign_ins_are_separate(): void
     {
-        $admin = User::factory()->create();
+        $admin = User::factory()->create(['email' => 'admin@example.test', 'password' => 'admin-pass-123']);
         $admin->forceFill(['is_admin' => true])->save();
+        $customer = User::factory()->create(['name' => 'Priya Raman', 'email' => 'priya@example.test', 'password' => 'customer-pass-1']);
 
-        $this->actingAs($admin)->get('/account')->assertSee('signed in with the <strong>admin</strong> account', false);
-        $this->actingAs(User::factory()->create())->get('/account')->assertDontSee('<strong>admin</strong>', false);
+        // Signing in to the admin panel does not sign you in on the website.
+        $this->post('/admin/login', ['email' => 'admin@example.test', 'password' => 'admin-pass-123'])->assertRedirect('/admin');
+        $this->get('/admin')->assertOk();
+        $this->useCustomerSignIn();
+        $this->get('/account')->assertRedirect('/login');
+        $this->get('/')->assertDontSee('My account —', false)->assertDontSee('aria-label="Quick navigation"', false);
+
+        // The admin account cannot be used on the customer sign-in.
+        $this->useCustomerSignIn();
+        $this->postJson('/login', ['email' => 'admin@example.test', 'password' => 'admin-pass-123'])->assertUnprocessable();
+
+        // A customer signs in on the website in the same browser; both stay signed in independently.
+        $this->postJson('/login', ['email' => 'priya@example.test', 'password' => 'customer-pass-1'])->assertOk();
+        $this->get('/')->assertSee('My account — Priya Raman', false);
+        $this->useCustomerSignIn();
+        $this->get('/admin')->assertOk()->assertSee('admin@example.test');
+
+        // Customer signs out: admin stays signed in. Admin signs out: nothing else changes.
+        $this->useCustomerSignIn();
+        $this->post('/logout');
+        $this->assertGuest('web');
+        $this->get('/admin')->assertOk();
+        $this->post('/admin/logout');
+        $this->get('/admin')->assertRedirect('/admin/login');
+    }
+
+    /** A real browser request starts on the customer sign-in; tests share one app between requests, so reset it. */
+    private function useCustomerSignIn(): void
+    {
+        $this->app['auth']->shouldUse('web');
+    }
+
+    public function test_account_icon_shows_on_mobile(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/account')->assertOk();
 
         // Signed-in visitors get the notifications bell in the header on every screen size.
         $this->get('/')->assertSee('aria-label="Notifications"', false);
@@ -121,7 +155,7 @@ class CustomerAccountTest extends TestCase
         $enquiry = Enquiry::query()->create(['name' => 'Priya', 'email' => 'priya@example.test', 'subject' => 'Corporate Gifting', 'message' => 'Need 40 mementos.', 'status' => 'new']);
 
         // Studio updates the order and the quote request.
-        $this->actingAs($admin)->put("/admin/orders/{$order->id}", ['status' => 'shipped', 'payment_status' => 'unpaid'])->assertRedirect();
+        $this->actingAs($admin, 'admin')->put("/admin/orders/{$order->id}", ['status' => 'shipped', 'payment_status' => 'unpaid'])->assertRedirect();
         $this->put("/admin/orders/{$order->id}", ['status' => 'shipped', 'payment_status' => 'unpaid']); // no change → no duplicate
         $this->put("/admin/enquiries/{$enquiry->id}", ['status' => 'quoted'])->assertRedirect();
         $this->assertSame(2, $customer->fresh()->unreadNotifications()->count());

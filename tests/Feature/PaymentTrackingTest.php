@@ -80,7 +80,7 @@ class PaymentTrackingTest extends TestCase
         $this->assertSame(1, Payment::query()->count());
 
         $admin = $this->admin();
-        $this->actingAs($admin)->get('/admin/payments')->assertOk()->assertSee('pay_1')->assertSee('Visa •••• 1111')->assertSee('₹2,000')->assertSee('Order '.$order->number);
+        $this->actingAs($admin, 'admin')->get('/admin/payments')->assertOk()->assertSee('pay_1')->assertSee('Visa •••• 1111')->assertSee('₹2,000')->assertSee('Order '.$order->number);
         $this->get("/admin/payments/{$payment->id}")->assertOk()->assertSee('Razorpay fee')->assertSee('dashboard.razorpay.com/app/payments/pay_1', false);
         $this->get("/admin/orders/{$order->id}")->assertSee('Payments')->assertSee(route('admin.payments.show', $payment), false);
         $this->get('/admin/payments?q=priya@example.test')->assertSee('pay_1');
@@ -99,7 +99,7 @@ class PaymentTrackingTest extends TestCase
 
         $this->webhook(['event' => 'payment.captured', 'payload' => ['payment' => ['entity' => ['id' => 'pay_1', 'order_id' => 'order_T1', 'amount' => 200000, 'status' => 'captured', 'method' => 'card']]]], 'evt_c');
         Http::fake(['api.razorpay.com/v1/payments/pay_1/refund' => Http::response(['id' => 'rfnd_9'])]);
-        $this->actingAs($this->admin())->post("/admin/orders/{$order->id}/refund")->assertRedirect();
+        $this->actingAs($this->admin(), 'admin')->post("/admin/orders/{$order->id}/refund")->assertRedirect();
 
         $paid = Payment::query()->where('razorpay_payment_id', 'pay_1')->sole();
         $this->assertSame(['refunded', 'rfnd_9', 2000], [$paid->status, $paid->refund_id, $paid->refunded_amount]);
@@ -113,7 +113,7 @@ class PaymentTrackingTest extends TestCase
             'customer_name' => 'Ravi', 'customer_email' => 'ravi@example.test', 'customer_phone' => '9000000000', 'shipping_address' => ['line1' => 'x', 'city' => 'Chennai', 'state' => 'TN', 'postcode' => '600119'],
         ]);
         $admin = $this->admin();
-        $this->actingAs($admin)->put("/admin/orders/{$order->id}", ['status' => 'delivered', 'payment_status' => 'paid'])->assertRedirect();
+        $this->actingAs($admin, 'admin')->put("/admin/orders/{$order->id}", ['status' => 'delivered', 'payment_status' => 'paid'])->assertRedirect();
         $this->put("/admin/orders/{$order->id}", ['status' => 'delivered', 'payment_status' => 'paid'])->assertRedirect(); // saving again does not duplicate
 
         $payment = Payment::query()->sole();
@@ -127,7 +127,7 @@ class PaymentTrackingTest extends TestCase
         $enquiry = Enquiry::query()->create(['name' => 'Ravi Kumar', 'email' => 'ravi@example.test', 'phone' => '98765 43210', 'subject' => 'Custom Manufacturing', 'message' => 'Need 50 enclosures.', 'status' => 'new']);
         $admin = $this->admin();
 
-        $this->actingAs($admin)->get("/admin/enquiries/{$enquiry->id}")->assertSee('Create payment link');
+        $this->actingAs($admin, 'admin')->get("/admin/enquiries/{$enquiry->id}")->assertSee('Create payment link');
         $this->get("/admin/payment-links/create?enquiry={$enquiry->id}")->assertOk()->assertSee('Ravi Kumar')->assertSee('ravi@example.test');
 
         Http::fake(['api.razorpay.com/v1/payment_links' => Http::response(['id' => 'plink_1', 'short_url' => 'https://rzp.io/i/abc123', 'status' => 'created'])]);
@@ -166,7 +166,7 @@ class PaymentTrackingTest extends TestCase
             'api.razorpay.com/v1/payment_links/plink_open/cancel' => Http::response(['id' => 'plink_open', 'status' => 'cancelled']),
         ]);
 
-        $this->actingAs($admin)->post("/admin/payment-links/{$paid->id}/refresh")->assertSessionHas('status');
+        $this->actingAs($admin, 'admin')->post("/admin/payment-links/{$paid->id}/refresh")->assertSessionHas('status');
         $this->assertSame('paid', $paid->fresh()->status);
         $this->assertSame(['HDFC', $paid->id], [Payment::query()->sole()->method_detail, Payment::query()->sole()->payment_link_id]);
 
@@ -181,7 +181,7 @@ class PaymentTrackingTest extends TestCase
         $enquiry = Enquiry::query()->create(['name' => 'Ravi', 'email' => 'ravi@example.test', 'subject' => 'Other', 'message' => 'Hello there.', 'status' => 'new']);
         $admin = $this->admin();
 
-        $this->actingAs($admin)->get('/admin/payments')->assertOk()->assertDontSee('Payment links')->assertDontSee('New payment link');
+        $this->actingAs($admin, 'admin')->get('/admin/payments')->assertOk()->assertDontSee('Payment links')->assertDontSee('New payment link');
         $this->get("/admin/enquiries/{$enquiry->id}")->assertDontSee('Create payment link');
         $this->get('/admin/payment-links')->assertNotFound();
         $this->get('/admin/payment-links/create')->assertNotFound();
@@ -191,9 +191,9 @@ class PaymentTrackingTest extends TestCase
     public function test_payment_links_need_razorpay_keys_and_admins_only(): void
     {
         $this->get('/admin/payments')->assertRedirect('/admin/login');
-        $this->actingAs(User::factory()->create())->get('/admin/payment-links')->assertForbidden();
+        $this->actingAs(User::factory()->create())->get('/admin/payment-links')->assertRedirect('/admin/login');
 
-        $this->actingAs($this->admin())->get('/admin/payment-links')->assertOk()->assertSee('Razorpay is not connected yet');
+        $this->actingAs($this->admin(), 'admin')->get('/admin/payment-links')->assertOk()->assertSee('Razorpay is not connected yet');
         $this->post('/admin/payment-links', ['customer_name' => 'Asha', 'amount' => 500, 'description' => 'Sample'])->assertSessionHas('error');
         $this->assertDatabaseCount('payment_links', 0);
     }

@@ -105,7 +105,7 @@ class ClientBriefTest extends TestCase
 
     public function test_capability_figures_come_from_settings(): void
     {
-        $this->actingAs($this->admin())->put('/admin/settings', ['capability_machines' => '18', 'shop_cod_enabled' => 1])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['capability_machines' => '18', 'shop_cod_enabled' => 1])->assertSessionHasNoErrors();
         $this->get('/')->assertSee('18')->assertDontSee('15+');
         $this->get('/facility')->assertSee('18');
     }
@@ -135,7 +135,7 @@ class ClientBriefTest extends TestCase
             ->assertSee(url('/shop/lotus-lamp'), false)->assertSee(url('/services/reverse-engineering'), false)->assertSee(url('/shop/collection/utility-products'), false);
         $this->get('/cart')->assertSee('<meta name="robots" content="noindex">', false);
 
-        $this->actingAs($this->admin())->put('/admin/settings', ['seo_gsc_verification' => 'abc123'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['seo_gsc_verification' => 'abc123'])->assertSessionHasNoErrors();
         $this->get('/')->assertSee('<meta name="google-site-verification" content="abc123">', false);
     }
 
@@ -171,7 +171,7 @@ class ClientBriefTest extends TestCase
 
     public function test_shipping_fee_and_free_shipping_threshold(): void
     {
-        $this->actingAs($this->admin())->put('/admin/settings', ['shop_shipping_fee' => 150, 'shop_free_shipping_above' => 5000, 'shop_cod_enabled' => 1, 'shop_delivery_estimate' => 'Dispatched in 5–7 working days'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['shop_shipping_fee' => 150, 'shop_free_shipping_above' => 5000, 'shop_cod_enabled' => 1, 'shop_delivery_estimate' => 'Dispatched in 5–7 working days'])->assertSessionHasNoErrors();
         $this->product();
         $customer = User::factory()->create();
         Mail::fake();
@@ -265,7 +265,7 @@ class ClientBriefTest extends TestCase
     public function test_only_offered_payment_methods_are_accepted(): void
     {
         $this->enableRazorpay();
-        $this->actingAs($this->admin())->put('/admin/settings', ['shop_cod_enabled' => 0])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['shop_cod_enabled' => 0])->assertSessionHasNoErrors();
         $this->product();
         $this->actingAs(User::factory()->create())->postJson('/cart', ['slug' => 'lotus-lamp']);
         $this->get('/checkout')->assertSee('Pay online')->assertDontSee('Cash on delivery');
@@ -286,7 +286,7 @@ class ClientBriefTest extends TestCase
         Mail::assertSent(SiteMail::class, fn ($m) => $m->template === 'order-cancellation');
 
         $admin = $this->admin();
-        $this->actingAs($admin)->get("/admin/orders/{$order->id}")->assertSee('Cancellation requested')->assertSee('Ordered the wrong size')->assertSee('Cancel &amp; refund', false);
+        $this->actingAs($admin, 'admin')->get("/admin/orders/{$order->id}")->assertSee('Cancellation requested')->assertSee('Ordered the wrong size')->assertSee('Cancel &amp; refund', false);
 
         Http::fake(['api.razorpay.com/v1/payments/pay_5/refund' => Http::response(['id' => 'rfnd_1'])]);
         $this->post("/admin/orders/{$order->id}/refund")->assertRedirect();
@@ -315,7 +315,7 @@ class ClientBriefTest extends TestCase
             'user_id' => $customer->id, 'status' => 'pending', 'payment_method' => 'cod', 'subtotal' => 100, 'total' => 100,
             'customer_name' => 'Priya', 'customer_email' => $customer->email, 'customer_phone' => '9876543210', 'shipping_address' => $this->address(),
         ]);
-        $this->actingAs($this->admin())->put("/admin/orders/{$order->id}", ['status' => 'shipped', 'payment_status' => 'unpaid', 'notify' => 1])->assertRedirect();
+        $this->actingAs($this->admin(), 'admin')->put("/admin/orders/{$order->id}", ['status' => 'shipped', 'payment_status' => 'unpaid', 'notify' => 1])->assertRedirect();
         Mail::assertSent(SiteMail::class, fn ($m) => $m->template === 'order-status' && $m->hasTo($customer->email));
     }
 
@@ -345,9 +345,9 @@ class ClientBriefTest extends TestCase
 
         // Only admins can download the files.
         $this->get("/admin/enquiries/{$enquiry->id}/files/0")->assertRedirect('/admin/login');
-        $this->actingAs(User::factory()->create())->get("/admin/enquiries/{$enquiry->id}/files/0")->assertForbidden();
+        $this->actingAs(User::factory()->create())->get("/admin/enquiries/{$enquiry->id}/files/0")->assertRedirect('/admin/login');
         $admin = $this->admin();
-        $this->actingAs($admin)->get("/admin/enquiries/{$enquiry->id}")->assertSee('enclosure.step')->assertSee('Acme Robotics')->assertSee('120 × 80 × 40 mm');
+        $this->actingAs($admin, 'admin')->get("/admin/enquiries/{$enquiry->id}")->assertSee('enclosure.step')->assertSee('Acme Robotics')->assertSee('120 × 80 × 40 mm');
         $this->get("/admin/enquiries/{$enquiry->id}/files/0")->assertOk()->assertDownload('enclosure.step');
     }
 
@@ -366,7 +366,7 @@ class ClientBriefTest extends TestCase
     public function test_admin_manages_categories(): void
     {
         $admin = $this->admin();
-        $this->actingAs($admin)->get('/admin/categories')->assertOk()->assertSee('Engineering &amp; Functional Parts', false);
+        $this->actingAs($admin, 'admin')->get('/admin/categories')->assertOk()->assertSee('Engineering &amp; Functional Parts', false);
 
         $this->post('/admin/categories', ['name' => 'Educational Models', 'description' => 'Models for schools.', 'is_active' => 1])->assertRedirect('/admin/categories');
         $this->get('/shop')->assertSee('Educational Models');
@@ -386,7 +386,7 @@ class ClientBriefTest extends TestCase
 
     public function test_admin_product_variants_and_purchase_type(): void
     {
-        $this->actingAs($this->admin())->post('/admin/products', [
+        $this->actingAs($this->admin(), 'admin')->post('/admin/products', [
             'name' => 'Desk Lamp', 'category' => 'home-desk-decor', 'price' => 1800, 'purchase_type' => 'buy', 'is_active' => 1,
             'options' => [['name' => 'Colour', 'values' => "Black\nGold + 250"], ['name' => '', 'values' => 'ignored']],
         ])->assertRedirect('/admin/products');
@@ -402,7 +402,7 @@ class ClientBriefTest extends TestCase
 
     public function test_admin_project_case_study_appears_on_its_page(): void
     {
-        $this->actingAs($this->admin())->post('/admin/projects', [
+        $this->actingAs($this->admin(), 'admin')->post('/admin/projects', [
             'title' => 'Sensor Housing', 'category' => 'Rapid Prototyping', 'summary' => 'Enclosure for a sensor board.',
             'requirement' => 'A weatherproof housing.', 'challenge' => 'Tight space for connectors.', 'solution' => 'Two-part design with gasket groove.',
             'material_process' => 'ASA · FDM', 'outcome' => 'Field-tested prototype.', 'is_active' => 1, 'is_featured' => 1,
@@ -418,7 +418,7 @@ class ClientBriefTest extends TestCase
     public function test_policy_pages_are_editable(): void
     {
         $this->get('/privacy-policy')->assertSee('Razorpay')->assertSee('artform3di@gmail.com');
-        $this->actingAs($this->admin())->put('/admin/settings', ['policy_privacy' => "## Our promise\n\nWe keep your data safe."])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['policy_privacy' => "## Our promise\n\nWe keep your data safe."])->assertSessionHasNoErrors();
         $this->get('/privacy-policy')->assertSee('<h2>Our promise</h2>', false)->assertSee('We keep your data safe.');
     }
 
