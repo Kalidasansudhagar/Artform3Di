@@ -27,7 +27,7 @@ class SiteMail extends Mailable
     public function envelope(): Envelope
     {
         return new Envelope(
-            subject: $this->subjectLine,
+            subject: trim(preg_replace('/[\x00-\x1F\x7F]+/', ' ', $this->subjectLine)),
             replyTo: $this->replyToAddress ? [new Address($this->replyToAddress)] : [],
         );
     }

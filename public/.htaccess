@@ -1,9 +1,17 @@
+# Never run scripts from the admin upload folder, and don't advertise the PHP version.
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+</IfModule>
+
 <IfModule mod_rewrite.c>
     <IfModule mod_negotiation.c>
         Options -MultiViews -Indexes
     </IfModule>
 
     RewriteEngine On
+
+    # Uploaded files are images only: refuse anything executable in /uploads.
+    RewriteRule ^uploads/.*\.(php[0-9]?|phtml|phar|pl|py|cgi|sh|asp|aspx|jsp)$ - [F,NC]
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

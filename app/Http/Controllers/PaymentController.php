@@ -61,7 +61,7 @@ class PaymentController extends Controller
             && Razorpay::validPaymentSignature($data['razorpay_order_id'], $data['razorpay_payment_id'], $data['razorpay_signature']);
 
         if (! $valid) {
-            if ($order->payment_status !== 'paid') {
+            if ($order->payment_status === 'unpaid') {
                 $order->update(['payment_status' => 'failed']);
             }
 
@@ -99,17 +99,33 @@ class PaymentController extends Controller
         $eventId = $request->header('X-Razorpay-Event-Id') ?: hash('sha256', $body);
 
         // Razorpay may deliver the same event more than once: handle each event id only once.
+        // The event is saved and processed in one transaction, so if processing fails the event is
+        // not marked as handled and Razorpay's retry is processed properly.
         try {
-            DB::table('payment_events')->insert([
-                'event_id' => $eventId, 'type' => $event, 'payload' => $body, 'created_at' => now(), 'updated_at' => now(),
-            ]);
+            return DB::transaction(function () use ($eventId, $event, $body, $payload) {
+                DB::table('payment_events')->insert([
+                    'event_id' => $eventId, 'type' => $event, 'payload' => $body, 'created_at' => now(), 'updated_at' => now(),
+                ]);
+
+                return $this->handleEvent($event, $payload);
+            });
         } catch (UniqueConstraintViolationException) {
             return response()->json(['status' => 'duplicate']);
         }
+    }
 
+    private function handleEvent(string $event, array $payload): JsonResponse
+    {
         $payment = $payload['payload']['payment']['entity'] ?? [];
         $razorpayOrderId = $payment['order_id'] ?? ($payload['payload']['order']['entity']['id'] ?? null);
         $order = $razorpayOrderId ? Order::query()->where('razorpay_order_id', $razorpayOrderId)->first() : null;
+
+        // Never accept a payment whose amount differs from the order total.
+        if ($order && in_array($event, ['payment.captured', 'order.paid'], true) && isset($payment['amount']) && (int) $payment['amount'] !== $order->total * 100) {
+            report(new \RuntimeException("Razorpay amount mismatch for order {$order->number}: paid {$payment['amount']}, expected ".($order->total * 100)));
+
+            return response()->json(['status' => 'amount mismatch']);
+        }
 
         if ($order) {
             match ($event) {
