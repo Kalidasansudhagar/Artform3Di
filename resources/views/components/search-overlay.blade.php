@@ -22,7 +22,7 @@
 
             <div class="mt-8 flex flex-wrap items-center gap-2">
                 <span class="mr-2 text-xs text-smoke">Popular</span>
-                @foreach (\App\Support\Catalog::CATEGORIES as $slug => $name)
+                @foreach (\App\Support\Catalog::categories() as $slug => $name)
                     <a href="{{ route('shop.index', ['category' => $slug]) }}" class="rounded-full px-4 py-2 text-xs ring-1 ring-ink/15 transition hover:bg-ink hover:text-paper">{{ $name }}</a>
                 @endforeach
             </div>

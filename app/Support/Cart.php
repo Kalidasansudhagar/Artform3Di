@@ -6,43 +6,59 @@ use App\Models\Product;
 use Illuminate\Support\Collection;
 
 /**
- * Shopping bag kept in the session as [product_id => quantity].
- * Prices and availability are always read from the database, so admin
- * changes (price, hidden, deleted) apply to bags straight away.
+ * Shopping bag kept in the session as lines keyed by product + chosen options:
+ * [key => ['id' => product id, 'qty' => int, 'options' => [group => value]]].
+ *
+ * Prices, variants and availability are always read from the database, so admin
+ * changes apply to bags straight away; lines that can no longer be bought
+ * (hidden, deleted, made quote-only, or an option removed) drop out.
  */
 class Cart
 {
     public const MAX_QTY = 20;
 
-    private const KEY = 'cart';
+    private const KEY = 'cart.lines';
 
-    /** @return array<int, int> */
-    public static function raw(): array
+    /** @return array<string, array{id: int, qty: int, options: array<string, string>}> */
+    public static function lines(): array
     {
         return session(self::KEY, []);
     }
 
-    public static function add(Product $product, int $quantity = 1): void
+    public static function key(int $productId, array $options): string
     {
-        $cart = self::raw();
-        $cart[$product->id] = min(self::MAX_QTY, ($cart[$product->id] ?? 0) + max(1, $quantity));
-        session([self::KEY => $cart]);
+        ksort($options);
+
+        return $productId.'-'.substr(md5(json_encode($options)), 0, 8);
     }
 
-    public static function update(int $productId, int $quantity): void
+    /** @param  array<string, string>  $options  Resolved options (see Product::resolveOptions). */
+    public static function add(Product $product, int $quantity, array $options = []): void
     {
-        $cart = self::raw();
+        $lines = self::lines();
+        $key = self::key($product->id, $options);
+        $lines[$key] = [
+            'id' => $product->id,
+            'qty' => min(self::MAX_QTY, ($lines[$key]['qty'] ?? 0) + max(1, $quantity)),
+            'options' => $options,
+        ];
+        session([self::KEY => $lines]);
+    }
+
+    public static function update(string $key, int $quantity): void
+    {
+        $lines = self::lines();
         if ($quantity < 1) {
-            unset($cart[$productId]);
-        } elseif (isset($cart[$productId])) {
-            $cart[$productId] = min(self::MAX_QTY, $quantity);
+            unset($lines[$key]);
+        } elseif (isset($lines[$key])) {
+            $lines[$key]['qty'] = min(self::MAX_QTY, $quantity);
         }
-        session([self::KEY => $cart]);
+        session([self::KEY => $lines]);
     }
 
-    public static function remove(int $productId): void
+    public static function remove(string $key): void
     {
-        self::update($productId, 0);
+        self::update($key, 0);
     }
 
     public static function clear(): void
@@ -51,41 +67,50 @@ class Cart
     }
 
     /**
-     * Lines for products that can still be bought; anything hidden, deleted or
-     * without a price is dropped from the bag.
-     *
-     * @return Collection<int, array{product: array, id: int, quantity: int, unit_price: int, line_total: int}>
+     * @return Collection<int, array{key: string, id: int, product: array, options: array, quantity: int, unit_price: int, line_total: int}>
      */
     public static function items(): Collection
     {
-        $cart = self::raw();
-        if (! $cart) {
+        $lines = self::lines();
+        if (! $lines) {
             return collect();
         }
 
-        $products = Product::query()->whereKey(array_keys($cart))->where('is_active', true)->whereNotNull('price')->get()->keyBy('id');
+        $products = Product::query()->whereKey(array_unique(array_column($lines, 'id')))->where('is_active', true)->get()->keyBy('id');
 
-        $lines = collect($cart)
-            ->filter(fn ($qty, $id) => $products->has($id))
-            ->map(fn ($qty, $id) => [
-                'id' => (int) $id,
-                'product' => $products[$id]->toCatalogArray(),
-                'quantity' => (int) $qty,
-                'unit_price' => (int) $products[$id]->price,
-                'line_total' => (int) $products[$id]->price * (int) $qty,
-            ])
-            ->values();
+        $items = collect($lines)->map(function ($line, $key) use ($products) {
+            $product = $products[$line['id']] ?? null;
+            if (! $product || ! $product->is_buyable) {
+                return null;
+            }
+            $resolved = $product->resolveOptions($line['options']);
+            if (! $resolved) {
+                return null;
+            }
+            [$options, $extra] = $resolved;
+            $unit = $product->price + $extra;
 
-        if ($lines->count() !== count($cart)) {
-            session([self::KEY => $lines->mapWithKeys(fn ($l) => [$l['id'] => $l['quantity']])->all()]);
+            return [
+                'key' => $key,
+                'id' => $product->id,
+                'product' => $product->toCatalogArray(),
+                'options' => $options,
+                'quantity' => (int) $line['qty'],
+                'unit_price' => $unit,
+                'line_total' => $unit * (int) $line['qty'],
+            ];
+        })->filter()->values();
+
+        if ($items->count() !== count($lines)) {
+            session([self::KEY => $items->mapWithKeys(fn ($i) => [$i['key'] => ['id' => $i['id'], 'qty' => $i['quantity'], 'options' => $i['options']]])->all()]);
         }
 
-        return $lines;
+        return $items;
     }
 
     public static function count(): int
     {
-        return array_sum(self::raw());
+        return array_sum(array_column(self::lines(), 'qty'));
     }
 
     public static function subtotal(?Collection $items = null): int

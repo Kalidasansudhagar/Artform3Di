@@ -55,6 +55,15 @@ import {
     Users,
     Wind,
     Wrench,
+    Award,
+    CreditCard,
+    Factory,
+    Gift,
+    MessageCircle,
+    Paperclip,
+    Truck,
+    House,
+    Store,
     X,
 } from 'lucide';
 
@@ -115,6 +124,15 @@ const icons = {
     Users,
     Wind,
     Wrench,
+    Award,
+    CreditCard,
+    Factory,
+    Gift,
+    MessageCircle,
+    Paperclip,
+    Truck,
+    House,
+    Store,
     X,
 };
 

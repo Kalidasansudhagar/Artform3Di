@@ -6,7 +6,11 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use App\Support\Notify;
+use App\Support\Payments;
+use App\Support\Razorpay;
 use Illuminate\Validation\Rule;
+use Throwable;
 use Illuminate\View\View;
 
 class OrderController extends Controller
@@ -39,16 +43,71 @@ class OrderController extends Controller
 
     public function show(Order $order): View
     {
-        return view('admin.orders.show', ['order' => $order->load('items', 'user')]);
+        return view('admin.orders.show', ['order' => $order->load('items', 'user', 'payments')]);
     }
 
     public function update(Request $request, Order $order): RedirectResponse
     {
-        $order->update($request->validate([
+        $data = $request->validate([
             'status' => ['required', Rule::in(array_keys(Order::STATUSES))],
+            'payment_status' => ['nullable', Rule::in(array_keys(Order::PAYMENT_STATUSES))],
             'admin_notes' => ['nullable', 'string', 'max:5000'],
-        ]));
+            'notify' => ['nullable', 'boolean'],
+        ]);
 
-        return back()->with('status', "Order {$order->number} updated.");
+        $statusChanged = $data['status'] !== $order->status;
+        $order->update([
+            'status' => $data['status'],
+            'payment_status' => $data['payment_status'] ?? $order->payment_status,
+            'admin_notes' => $data['admin_notes'] ?? null,
+            'paid_at' => ($data['payment_status'] ?? null) === 'paid' && ! $order->paid_at ? now() : $order->paid_at,
+        ]);
+
+        // Cash collected on delivery is recorded in Admin → Payments.
+        if ($order->payment_status === 'paid' && $order->payment_method !== 'razorpay') {
+            Payments::recordCash($order);
+        }
+
+        if ($statusChanged) {
+            Notify::orderStatusInApp($order);
+        }
+
+        if ($statusChanged && $request->boolean('notify')) {
+            Notify::orderStatus($order);
+        }
+
+        return back()->with('status', "Order {$order->number} updated.".($statusChanged && $request->boolean('notify') ? ' The customer has been emailed.' : ''));
+    }
+
+    /**
+     * Cancel and refund. Razorpay payments are refunded through the Razorpay API;
+     * other payments are marked refunded after you have refunded them yourself.
+     */
+    public function refund(Request $request, Order $order): RedirectResponse
+    {
+        if ($order->payment_status !== 'paid') {
+            return back()->with('error', 'Only paid orders can be refunded.');
+        }
+
+        if ($order->payment_method === 'razorpay' && $order->razorpay_payment_id) {
+            if (! Razorpay::enabled()) {
+                return back()->with('error', 'Razorpay keys are not set, so the refund cannot be sent. Refund it from the Razorpay dashboard instead.');
+            }
+            try {
+                $refundId = Razorpay::refund($order->razorpay_payment_id, $order->total, ['order' => $order->number]);
+            } catch (Throwable $e) {
+                report($e);
+
+                return back()->with('error', 'Razorpay could not process the refund: '.$e->getMessage());
+            }
+            $order->update(['refund_id' => $refundId]);
+        }
+
+        $order->update(['payment_status' => 'refunded', 'status' => 'cancelled']);
+        Notify::orderStatusInApp($order);
+        Payments::markRefunded($order->razorpay_payment_id, $order->refund_id, $order->total, $order);
+        Notify::orderStatus($order);
+
+        return back()->with('status', "Order {$order->number} cancelled and refunded. The customer has been emailed.");
     }
 }

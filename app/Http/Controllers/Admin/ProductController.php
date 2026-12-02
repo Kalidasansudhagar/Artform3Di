@@ -4,7 +4,6 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Product;
-use App\Support\Catalog;
 use App\Support\Uploads;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -14,7 +13,7 @@ use Illuminate\View\View;
 
 class ProductController extends Controller
 {
-    private const MAX_IMAGES = 3;
+    public const MAX_IMAGES = 8;
 
     public function index(Request $request): View
     {
@@ -31,7 +30,7 @@ class ProductController extends Controller
 
     public function create(): View
     {
-        return view('admin.products.form', ['product' => new Product(['is_active' => true, 'sort_order' => Product::max('sort_order') + 1])]);
+        return view('admin.products.form', ['product' => new Product(['is_active' => true, 'purchase_type' => 'buy', 'sort_order' => Product::max('sort_order') + 1])]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -67,7 +66,11 @@ class ProductController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:160'],
             'slug' => ['nullable', 'string', 'max:180', 'alpha_dash', Rule::unique('products', 'slug')->ignore($product->id)],
-            'category' => ['required', Rule::in(array_keys(Catalog::CATEGORIES))],
+            'category' => ['required', Rule::exists('categories', 'slug')],
+            'purchase_type' => ['nullable', Rule::in(['buy', 'quote'])],
+            'options' => ['nullable', 'array', 'max:5'],
+            'options.*.name' => ['nullable', 'string', 'max:40'],
+            'options.*.values' => ['nullable', 'string', 'max:2000'],
             'summary' => ['nullable', 'string', 'max:300'],
             'description' => ['nullable', 'string', 'max:5000'],
             'price' => ['nullable', 'integer', 'min:0', 'max:10000000'],
@@ -95,6 +98,8 @@ class ProductController extends Controller
             'summary' => $data['summary'] ?? null,
             'description' => $data['description'] ?? null,
             'price' => $data['price'] ?? null,
+            'purchase_type' => $data['purchase_type'] ?? ($product->purchase_type ?: 'buy'),
+            'options' => self::parseOptions($data['options'] ?? []) ?: null,
             'badge' => $data['badge'] ?? null,
             'material' => $data['material'] ?? null,
             'dimensions' => $data['dimensions'] ?? null,
@@ -103,6 +108,27 @@ class ProductController extends Controller
             'is_active' => $request->boolean('is_active'),
             'images' => $images,
         ])->save();
+    }
+
+    /**
+     * Variant groups from the form: a name plus one option per line, with an optional
+     * extra charge — "H 36 cm + 6500". Returns [{name, values: [{label, price}]}].
+     */
+    public static function parseOptions(array $groups): array
+    {
+        return collect($groups)
+            ->map(fn ($g) => [
+                'name' => trim((string) ($g['name'] ?? '')),
+                'values' => collect(preg_split('/\r?\n/', (string) ($g['values'] ?? '')))
+                    ->map(fn ($line) => trim($line))->filter()
+                    ->map(fn ($line) => preg_match('/^(.*?)\s*\+\s*(?:₹|rs\.?)?\s*([\d,]+)\s*$/iu', $line, $m)
+                        ? ['label' => trim($m[1]), 'price' => (int) str_replace(',', '', $m[2])]
+                        : ['label' => $line, 'price' => 0])
+                    ->filter(fn ($v) => $v['label'] !== '')
+                    ->unique('label')->values()->all(),
+            ])
+            ->filter(fn ($g) => $g['name'] !== '' && $g['values'])
+            ->values()->all();
     }
 
     /** "contour-vase", then "contour-vase-2", "contour-vase-3"… if taken. */

@@ -2,14 +2,17 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Enquiry;
 use App\Models\Order;
 use App\Models\User;
 use App\Support\Catalog;
+use App\Support\Notify;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password as PasswordBroker;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -102,9 +105,41 @@ class AccountController extends Controller
         return view('frontend.account.forgot-password');
     }
 
-    public function resetPassword(?string $token = null): View
+    /** Emails a reset link. Always answers the same way, so it never reveals which emails have accounts. */
+    public function sendResetLink(Request $request): JsonResponse|RedirectResponse
     {
-        return view('frontend.account.reset-password', ['token' => $token]);
+        $data = $request->validate(['email' => ['required', 'email']]);
+        $status = PasswordBroker::sendResetLink(['email' => Str::lower($data['email'])]);
+        if ($status === PasswordBroker::RESET_THROTTLED) {
+            throw ValidationException::withMessages(['email' => 'Please wait a minute before asking for another link.']);
+        }
+
+        return $request->expectsJson() ? response()->json(['ok' => true]) : back()->with('notice', 'If an account exists for that email, a reset link is on its way.');
+    }
+
+    public function resetPassword(Request $request, ?string $token = null): View
+    {
+        return view('frontend.account.reset-password', ['token' => $token, 'email' => $request->string('email')->toString()]);
+    }
+
+    public function updateForgottenPassword(Request $request): JsonResponse|RedirectResponse
+    {
+        $data = $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
+        ]);
+
+        $status = PasswordBroker::reset(
+            ['email' => Str::lower($data['email']), 'token' => $data['token'], 'password' => $data['password'], 'password_confirmation' => $request->input('password_confirmation')],
+            fn (User $user, string $password) => $user->forceFill(['password' => Hash::make($password), 'remember_token' => Str::random(60)])->save(),
+        );
+
+        if ($status !== PasswordBroker::PASSWORD_RESET) {
+            throw ValidationException::withMessages(['email' => 'This reset link is invalid or has expired. Please ask for a new one.']);
+        }
+
+        return $this->redirectTo($request, route('login'));
     }
 
     public function dashboard(Request $request): View
@@ -113,6 +148,9 @@ class AccountController extends Controller
 
         return view('frontend.account.dashboard', [
             'user' => $request->user(),
+            // Quote requests sent with the same email, so customers can follow them here.
+            'enquiries' => Enquiry::query()->with('product')->where('email', $request->user()->email)->latest()->get(),
+            'notifications' => $request->user()->notifications()->latest()->take(50)->get(),
             'orders' => $request->user()->orders()->with('items')->get(),
             'suggestions' => $products->take(3),
             // Wishlist slugs are kept in the browser; the dashboard looks them up in this list.
@@ -128,6 +166,38 @@ class AccountController extends Controller
         abort_unless($order->user_id === $request->user()->id, 404);
 
         return view('frontend.account.order', ['order' => $order->load('items')]);
+    }
+
+    /** Opens a notification: marks it read and goes to the page it is about. */
+    public function openNotification(Request $request, string $notification): RedirectResponse
+    {
+        $item = $request->user()->notifications()->whereKey($notification)->firstOrFail();
+        $item->markAsRead();
+
+        return redirect($item->data['url'] ?? route('account').'#notifications');
+    }
+
+    public function readNotifications(Request $request): RedirectResponse
+    {
+        $request->user()->unreadNotifications()->update(['read_at' => now()]);
+
+        return redirect(route('account').'#notifications');
+    }
+
+    /** Customer asks to cancel before production; the business reviews it (and refunds) in Admin → Orders. */
+    public function cancelOrder(Request $request, Order $order): RedirectResponse
+    {
+        abort_unless($order->user_id === $request->user()->id, 404);
+        if (! $order->canRequestCancellation()) {
+            return back()->with('notice', 'This order can no longer be cancelled online — please contact us.');
+        }
+
+        $data = $request->validate(['reason' => ['nullable', 'string', 'max:1000']]);
+        $order->update(['cancellation_reason' => $data['reason'] ?? null, 'cancel_requested_at' => now()]);
+        Notify::cancellationRequested($order);
+        Notify::cancellationReceived($order);
+
+        return back()->with('notice', 'Your cancellation request has been sent. We will confirm it shortly.');
     }
 
     public function updateDetails(Request $request): RedirectResponse

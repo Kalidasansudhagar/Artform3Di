@@ -29,10 +29,17 @@
                     @click="$store.ui.quickView = @js($product)">
                 <x-icon name="eye" class="text-sm" /> Quick view
             </button>
-            <button type="button" class="flex h-11 w-11 items-center justify-center bg-ink text-paper transition hover:bg-graphite"
-                    @click="$store.ui.addToBag(@js($product['slug']))" aria-label="Add {{ $product['name'] }} to bag">
-                <x-icon name="plus" />
-            </button>
+            @if ($product['buyable'] && ! $product['variants'])
+                <button type="button" class="flex h-11 w-11 items-center justify-center bg-ink text-paper transition hover:bg-graphite"
+                        @click="$store.ui.addToBag(@js($product['slug']))" aria-label="Add {{ $product['name'] }} to bag">
+                    <x-icon name="plus" />
+                </button>
+            @else
+                <a href="{{ $product['url'] }}" class="flex h-11 w-11 items-center justify-center bg-ink text-paper transition hover:bg-graphite"
+                   aria-label="{{ $product['buyable'] ? 'Choose options for' : 'Enquire about' }} {{ $product['name'] }}">
+                    <x-icon name="arrow-right" />
+                </a>
+            @endif
         </div>
     </div>
 

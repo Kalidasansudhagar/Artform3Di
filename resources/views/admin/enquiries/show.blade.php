@@ -15,13 +15,40 @@
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <p class="mono text-smoke">{{ $enquiry->subject }}</p>
-                <h2 class="mt-2 text-2xl font-semibold tracking-tight">{{ $enquiry->name }}</h2>
+                <h2 class="mt-2 text-2xl font-semibold tracking-tight">{{ $enquiry->name }}@if ($enquiry->company) <span class="font-normal text-smoke">· {{ $enquiry->company }}</span>@endif</h2>
                 <p class="mt-1 text-sm text-smoke">Received {{ $enquiry->created_at->format('j M Y, g:i a') }} · {{ $enquiry->created_at->diffForHumans() }}</p>
             </div>
             <x-admin.status-badge :tone="$enquiry->status_tone" :label="$enquiry->status_label" />
         </div>
 
+        @if ($enquiry->product)
+            <p class="mt-6 flex items-center gap-2 text-sm"><x-icon name="package" class="text-brass" /> Product: <a href="{{ route('admin.products.edit', $enquiry->product) }}" class="font-semibold hover:underline">{{ $enquiry->product->name }}</a></p>
+        @endif
+
         <div class="mt-8 rounded-xl bg-[#faf8f4] p-5 text-[15px] leading-relaxed whitespace-pre-line">{{ $enquiry->message }}</div>
+
+        @php $extra = array_filter(['Quantity' => $enquiry->quantity, 'Approx. dimensions' => $enquiry->dimensions, 'Material preference' => $enquiry->material, 'Delivery timeline' => $enquiry->timeline]); @endphp
+        @if ($extra)
+            <dl class="mt-6 grid gap-4 sm:grid-cols-4">
+                @foreach ($extra as $label => $value)
+                    <div><dt class="text-xs text-smoke">{{ $label }}</dt><dd class="mt-1 text-sm">{{ $value }}</dd></div>
+                @endforeach
+            </dl>
+        @endif
+
+        @if ($enquiry->attachments)
+            <div class="mt-8">
+                <p class="text-xs text-smoke">Attached files</p>
+                <ul class="mt-2 divide-y divide-ink/5 rounded-xl ring-1 ring-ink/[0.06]">
+                    @foreach ($enquiry->attachments as $i => $file)
+                        <li class="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+                            <span class="flex min-w-0 items-center gap-2"><x-icon name="paperclip" class="shrink-0 text-brass" /><span class="truncate">{{ $file['name'] }}</span><span class="shrink-0 text-xs text-smoke">{{ number_format(($file['size'] ?? 0) / 1048576, 1) }} MB</span></span>
+                            <a href="{{ route('admin.enquiries.download', [$enquiry, $i]) }}" class="inline-flex shrink-0 items-center gap-1.5 font-semibold hover:underline"><x-icon name="download" /> Download</a>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
 
         <dl class="mt-8 grid gap-6 sm:grid-cols-3">
             <div>
@@ -40,6 +67,9 @@
 
         <div class="mt-8 flex flex-wrap gap-2 border-t border-ink/5 pt-6">
             <x-button href="mailto:{{ $enquiry->email }}?subject={{ rawurlencode('Re: your '.$enquiry->subject.' enquiry — Artform 3Di') }}" variant="dark" size="sm" icon="mail">Reply by email</x-button>
+            @if (config('artform.features.payment_links'))
+                <x-button :href="route('admin.payment-links.create', ['enquiry' => $enquiry->id])" variant="outline-dark" size="sm" icon="credit-card">Create payment link</x-button>
+            @endif
             @if ($whatsapp)
                 <x-button :href="$whatsapp" target="_blank" rel="noopener" variant="outline-dark" size="sm" icon="send">WhatsApp</x-button>
                 <x-button href="tel:+{{ $phoneDigits }}" variant="outline-dark" size="sm" icon="phone">Call</x-button>

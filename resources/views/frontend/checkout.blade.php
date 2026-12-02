@@ -3,6 +3,7 @@
 @section('title', 'Checkout')
 @section('description', 'Place your ARTFORM 3Di order.')
 @section('header_theme', 'light')
+@section('robots', 'noindex')
 
 @php
     $fields = ['full_name', 'phone', 'line1', 'line2', 'city', 'state', 'postcode'];
@@ -19,7 +20,7 @@
         </div>
 
         <form method="POST" action="{{ route('checkout.store') }}" novalidate class="mt-12 grid gap-12 lg:grid-cols-12 lg:gap-16"
-              x-data="{ form: @js($form), errors: @js($errorList), showPassword: false, payment: @js(old('payment_method', 'cod')), sending: false }"
+              x-data="{ form: @js($form), errors: @js($errorList), showPassword: false, payment: @js(old('payment_method', array_key_first($methods))), sending: false }"
               @submit="sending = true">
             @csrf
 
@@ -40,9 +41,9 @@
 
                 <fieldset>
                     <legend class="display text-3xl">Payment</legend>
-                    <p class="mt-3 text-sm leading-relaxed text-ink/60">No payment is taken now. We confirm every order by phone or email first — including finish and delivery — then you pay.</p>
+                    <p class="mt-3 text-sm leading-relaxed text-ink/60">Online payments are processed securely by Razorpay — we never see your card or bank details.</p>
                     <div class="mt-6 grid gap-3">
-                        @foreach (\App\Models\Order::PAYMENT_METHODS as $key => $label)
+                        @foreach ($methods as $key => $label)
                             <label class="flex cursor-pointer items-center gap-4 p-5 ring-1 transition" :class="payment === '{{ $key }}' ? 'ring-ink' : 'ring-ink/15 hover:ring-ink/40'">
                                 <input type="radio" name="payment_method" value="{{ $key }}" x-model="payment" class="h-4 w-4 accent-ink">
                                 <span class="text-sm font-medium">{{ $label }}</span>
@@ -71,7 +72,8 @@
                                 </span>
                                 <div class="min-w-0 flex-1">
                                     <p class="truncate text-sm font-semibold">{{ $line['product']['name'] }}</p>
-                                    <p class="text-xs text-ink/60">Qty {{ $line['quantity'] }} × {{ $line['product']['price_label'] }}</p>
+                                        @if ($line['options'])<p class="truncate text-xs text-ink/70">{{ implode(' · ', $line['options']) }}</p>@endif
+                                    <p class="text-xs text-ink/60">Qty {{ $line['quantity'] }} × {{ \App\Models\Order::money($line['unit_price']) }}</p>
                                 </div>
                                 <p class="text-sm tabular-nums">{{ \App\Models\Order::money($line['line_total']) }}</p>
                             </li>
@@ -79,14 +81,16 @@
                     </ul>
                     <dl class="mt-2 text-sm">
                         <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Subtotal</dt><dd class="tabular-nums">{{ \App\Models\Order::money($subtotal) }}</dd></div>
-                        <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Delivery</dt><dd class="text-right">Confirmed with your order</dd></div>
+                        <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Shipping</dt><dd class="text-right">{{ $shipping ? \App\Models\Order::money($shipping) : 'Free' }}</dd></div>
                     </dl>
                     <div class="mt-3 flex items-baseline justify-between gap-6 border-t border-ink/10 pt-5">
                         <p class="font-semibold">Total</p>
-                        <p class="display text-3xl tabular-nums">{{ \App\Models\Order::money($subtotal) }}</p>
+                        <p class="display text-3xl tabular-nums">{{ \App\Models\Order::money($subtotal + $shipping) }}</p>
                     </div>
-                    <button type="submit" class="btn btn-dark btn-lg mt-8 w-full" :disabled="sending">
-                        <span x-text="sending ? 'Placing order…' : 'Place order'">Place order</span>
+                    @if ($estimate = \App\Support\Shipping::estimate())<p class="mt-3 flex items-center gap-2 text-xs text-ink/60"><x-icon name="truck" /> {{ $estimate }}</p>@endif
+                    <p class="mt-6 text-xs leading-relaxed text-ink/55">By placing this order you agree to our <a href="{{ route('policy', 'terms-and-conditions') }}" class="underline">Terms</a>, <a href="{{ route('policy', 'shipping-delivery-policy') }}" class="underline">Shipping</a> and <a href="{{ route('policy', 'cancellation-refund-policy') }}" class="underline">Cancellation &amp; Refund</a> policies.</p>
+                    <button type="submit" class="btn btn-dark btn-lg mt-6 w-full" :disabled="sending">
+                        <span x-text="sending ? 'Placing order…' : (payment === 'razorpay' ? 'Continue to payment' : 'Place order')">Place order</span>
                         <span class="btn-icon"><x-icon name="arrow-right" /></span>
                     </button>
                 </div>

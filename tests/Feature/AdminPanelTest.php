@@ -57,7 +57,7 @@ class AdminPanelTest extends TestCase
     public function test_every_admin_page_renders(): void
     {
         $admin = $this->admin();
-        $product = Product::query()->create(['name' => 'Test Vase', 'slug' => 'test-vase', 'category' => 'decorative-sculptures', 'images' => []]);
+        $product = Product::query()->create(['name' => 'Test Vase', 'slug' => 'test-vase', 'category' => 'home-desk-decor', 'images' => []]);
         $project = Project::query()->create(['title' => 'Bracket', 'category' => 'Automotive', 'summary' => 'Recreated bracket.']);
         $enquiry = Enquiry::query()->create(['name' => 'Asha', 'email' => 'asha@example.test', 'subject' => 'CAD design', 'message' => 'Need a model of a part.']);
 
@@ -69,7 +69,7 @@ class AdminPanelTest extends TestCase
 
     public function test_website_form_creates_an_enquiry_the_admin_can_manage(): void
     {
-        $this->postJson('/enquiries', ['name' => 'Ravi', 'email' => 'ravi@example.test', 'phone' => '+91 90000 00000', 'subject' => 'Parts restoration', 'message' => 'Broken plastic clip from my car.'])
+        $this->postJson('/enquiries', ['name' => 'Ravi', 'email' => 'ravi@example.test', 'phone' => '+91 90000 00000', 'subject' => 'Custom Manufacturing', 'message' => 'Broken plastic clip from my car.'])
             ->assertOk()->assertJson(['ok' => true]);
         $this->postJson('/enquiries', ['name' => '', 'email' => 'bad'])->assertUnprocessable()->assertJsonValidationErrors(['name', 'email', 'subject', 'message']);
 
@@ -99,7 +99,7 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($admin)->post('/admin/products', [
             'name' => 'Desk Organiser',
-            'category' => 'decorative-sculptures',
+            'category' => 'home-desk-decor',
             'price' => 1499,
             'is_active' => 1,
             'new_images' => [UploadedFile::fake()->image('a.jpg'), UploadedFile::fake()->image('b.png')],
@@ -115,7 +115,7 @@ class AdminPanelTest extends TestCase
 
         $removed = $product->images[0];
         $this->actingAs($admin)->put("/admin/products/{$product->id}", [
-            'name' => 'Desk Organiser', 'category' => 'decorative-sculptures', 'price' => '', 'is_active' => 0, 'remove_images' => [$removed],
+            'name' => 'Desk Organiser', 'category' => 'home-desk-decor', 'price' => '', 'is_active' => 0, 'remove_images' => [$removed],
         ])->assertRedirect('/admin/products');
         $product->refresh();
         $this->assertCount(1, $product->images);
@@ -124,6 +124,32 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($admin)->delete("/admin/products/{$product->id}")->assertRedirect('/admin/products');
         $this->assertDatabaseCount('products', 0);
+    }
+
+    public function test_products_can_have_up_to_eight_images(): void
+    {
+        Storage::fake('uploads');
+        $admin = $this->admin();
+        $images = fn (int $n) => array_map(fn ($i) => UploadedFile::fake()->image("p{$i}.jpg"), range(1, $n));
+
+        $this->actingAs($admin)->post('/admin/products', [
+            'name' => 'Desk Organiser', 'category' => 'home-desk-decor', 'price' => 1499, 'is_active' => 1, 'new_images' => $images(5),
+        ])->assertRedirect('/admin/products');
+        $product = Product::query()->sole();
+        $this->assertCount(5, $product->images);
+
+        $this->get("/admin/products/{$product->id}/edit")->assertOk()->assertSee('Up to 8 images')->assertSee('Main');
+        $this->get('/shop/desk-organiser')->assertSee('Show image 5');
+
+        // Adding more than the limit keeps the first eight.
+        $this->put("/admin/products/{$product->id}", [
+            'name' => 'Desk Organiser', 'category' => 'home-desk-decor', 'price' => 1499, 'is_active' => 1, 'new_images' => $images(4),
+        ])->assertRedirect('/admin/products');
+        $this->assertCount(8, $product->fresh()->images);
+
+        $this->put("/admin/products/{$product->id}", [
+            'name' => 'Desk Organiser', 'category' => 'home-desk-decor', 'price' => 1499, 'is_active' => 1, 'new_images' => $images(9),
+        ])->assertSessionHasErrors('new_images');
     }
 
     public function test_admin_can_manage_projects(): void

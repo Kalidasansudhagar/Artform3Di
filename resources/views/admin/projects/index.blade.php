@@ -3,7 +3,7 @@
 @section('title', 'Projects')
 
 @section('content')
-<x-admin.page-header title="Projects" description="Project tiles shown on the Home and 3D Printing pages. The homepage shows the first six visible projects.">
+<x-admin.page-header title="Projects" description="Projects and case studies, shown on the Projects page, service pages and the homepage (first six featured).">
     <x-button :href="route('admin.projects.create')" variant="dark" size="sm" icon="plus">Add project</x-button>
 </x-admin.page-header>
 

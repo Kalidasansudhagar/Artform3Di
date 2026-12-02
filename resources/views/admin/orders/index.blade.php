@@ -3,7 +3,7 @@
 @section('title', 'Orders')
 
 @section('content')
-<x-admin.page-header title="Orders" description="Orders placed through the website shop. No payment is taken online — confirm each order with the customer, then update its status." />
+<x-admin.page-header title="Orders" description="Orders placed through the website shop — online (Razorpay) and cash on delivery. Update the status as each order is made and dispatched." />
 
 {{-- Status filter + search --}}
 <div class="mt-8 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
@@ -45,15 +45,21 @@
                 </thead>
                 <tbody class="divide-y divide-ink/5">
                     @foreach ($orders as $order)
-                        <tr @class(['transition hover:bg-[#faf8f4]', 'bg-[#c08417]/[0.04]' => $order->status === 'pending'])>
-                            <td class="px-5 py-3.5 whitespace-nowrap lg:px-7"><a href="{{ route('admin.orders.show', $order) }}" class="font-semibold hover:underline">{{ $order->number }}</a></td>
+                        <tr @class(['transition hover:bg-[#faf8f4]', 'bg-[#c08417]/[0.04]' => $order->status === 'pending' || ($order->cancel_requested_at && $order->status !== 'cancelled')])>
+                            <td class="px-5 py-3.5 whitespace-nowrap lg:px-7">
+                                <a href="{{ route('admin.orders.show', $order) }}" class="font-semibold hover:underline">{{ $order->number }}</a>
+                                @if ($order->cancel_requested_at && $order->status !== 'cancelled')<p class="text-xs text-[#c08417]">Cancellation requested</p>@endif
+                            </td>
                             <td class="px-3 py-3.5 whitespace-nowrap">
                                 {{ $order->customer_name }}
                                 <p class="text-xs text-smoke">{{ $order->customer_phone }}</p>
                             </td>
                             <td class="px-3 py-3.5 text-right tabular-nums">{{ $order->units }}</td>
                             <td class="px-3 py-3.5 text-right font-semibold tabular-nums">{{ \App\Models\Order::money($order->total) }}</td>
-                            <td class="px-3 py-3.5 whitespace-nowrap text-ink/70">{{ $order->payment_method === 'cod' ? 'Cash on delivery' : 'UPI / bank' }}</td>
+                            <td class="px-3 py-3.5 whitespace-nowrap text-ink/70">
+                                {{ ['razorpay' => 'Online', 'cod' => 'Cash on delivery', 'upi' => 'UPI / bank'][$order->payment_method] ?? $order->payment_method }}
+                                <p class="text-xs @if ($order->payment_status === 'paid') text-[#2f8350] @elseif ($order->payment_status === 'failed') text-[#b5432f] @else text-smoke @endif">{{ $order->payment_status_label }}</p>
+                            </td>
                             <td class="px-3 py-3.5"><x-admin.status-badge :tone="$order->status_tone" :label="$order->status_label" /></td>
                             <td class="px-5 py-3.5 text-right whitespace-nowrap text-smoke lg:px-7" title="{{ $order->created_at->format('j M Y, g:i a') }}">{{ $order->created_at->diffForHumans() }}</td>
                         </tr>

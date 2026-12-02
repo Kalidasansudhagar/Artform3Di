@@ -18,7 +18,7 @@ class ShopFlowTest extends TestCase
     private function product(array $attributes = []): Product
     {
         return Product::query()->create($attributes + [
-            'name' => 'Desk Organiser', 'slug' => 'desk-organiser', 'category' => 'decorative-sculptures', 'price' => 1499, 'images' => [], 'is_active' => true,
+            'name' => 'Desk Organiser', 'slug' => 'desk-organiser', 'category' => 'home-desk-decor', 'price' => 1499, 'images' => [], 'is_active' => true,
         ]);
     }
 
@@ -102,10 +102,11 @@ class ShopFlowTest extends TestCase
         $this->get('/cart')->assertOk()->assertSee('Desk Organiser')->assertSee('₹4,497');
         $this->get('/')->assertSee('<meta name="cart-count" content="3">', false);
 
-        $this->patch("/cart/{$product->id}", ['quantity' => 1])->assertRedirect('/cart');
+        $line = \App\Support\Cart::key($product->id, []);
+        $this->patch("/cart/{$line}", ['quantity' => 1])->assertRedirect('/cart');
         $this->get('/cart')->assertSee('₹1,499');
 
-        $this->delete("/cart/{$product->id}")->assertRedirect('/cart');
+        $this->delete("/cart/{$line}")->assertRedirect('/cart');
         $this->get('/cart')->assertSee('Your bag is empty');
     }
 
@@ -115,8 +116,8 @@ class ShopFlowTest extends TestCase
         $this->product(['slug' => 'quote-piece', 'price' => null]);
 
         $this->postJson('/cart', ['slug' => 'hidden-piece'])->assertUnprocessable();
-        $this->postJson('/cart', ['slug' => 'quote-piece'])->assertUnprocessable()->assertJsonPath('errors.slug.0', 'This piece is priced on request — please ask us for a quote.');
-        $this->get('/shop/quote-piece')->assertSee('Request a Quote')->assertDontSee('Buy Now');
+        $this->postJson('/cart', ['slug' => 'quote-piece'])->assertUnprocessable()->assertJsonPath('errors.slug.0', 'This piece is made to order — please request a quote for customisation.');
+        $this->get('/shop/quote-piece')->assertSee('Enquire for Customisation')->assertDontSee('Buy Now');
     }
 
     public function test_product_hidden_after_adding_drops_out_of_the_bag(): void
@@ -134,7 +135,7 @@ class ShopFlowTest extends TestCase
 
         // Admin creates a product…
         $this->actingAs($admin)->post('/admin/products', [
-            'name' => 'Lotus Lamp', 'category' => 'decorative-sculptures', 'price' => 2500, 'summary' => 'A lamp.', 'is_active' => 1,
+            'name' => 'Lotus Lamp', 'category' => 'home-desk-decor', 'price' => 2500, 'summary' => 'A lamp.', 'is_active' => 1,
         ])->assertRedirect();
         $this->post('/admin/logout');
         $this->get('/shop')->assertSee('Lotus Lamp')->assertSee('₹2,500');

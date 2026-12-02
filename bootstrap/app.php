@@ -17,6 +17,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Signed-in users opening the sign-in or register pages go to their account.
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->is_admin && $request->is('admin', 'admin/*') ? route('admin.dashboard') : route('account'));
         $middleware->web(append: [\App\Http\Middleware\ApplySiteSettings::class]);
+        $middleware->validateCsrfTokens(except: ['razorpay/webhook']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

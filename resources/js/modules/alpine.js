@@ -51,11 +51,11 @@ export default function registerAlpine(Alpine) {
             this.toastTimer = setTimeout(() => (this.toast = null), 3800);
         },
 
-        async addToBag(slug, quantity = 1) {
+        async addToBag(slug, quantity = 1, options = {}) {
             if (this.bagBusy) return false;
             this.bagBusy = true;
             try {
-                const { ok, body } = await postJson('/cart', { slug, quantity });
+                const { ok, body } = await postJson('/cart', { slug, quantity, options });
                 if (!ok) {
                     this.notify(Object.values(firstErrors(body))[0] ?? 'Sorry, that could not be added. Please try again.');
                     return false;
@@ -71,8 +71,8 @@ export default function registerAlpine(Alpine) {
             }
         },
 
-        async buyNow(slug, quantity = 1) {
-            if (await this.addToBag(slug, quantity)) window.location.href = '/checkout';
+        async buyNow(slug, quantity = 1, options = {}) {
+            if (await this.addToBag(slug, quantity, options)) window.location.href = '/checkout';
         },
 
         account() {
@@ -138,11 +138,14 @@ export default function registerAlpine(Alpine) {
         priceCeiling: config.priceCeiling,
         maxPrice: config.priceCeiling,
         filtersOpen: false,
+        fixedCategory: null,
 
         init() {
             const params = new URLSearchParams(window.location.search);
             this.query = params.get('q') ?? '';
-            const category = params.get('category');
+            // Collection pages (/shop/collection/{slug}) open on their category; /shop?category= still works.
+            this.fixedCategory = config.initialCategory ?? null;
+            const category = this.fixedCategory ?? params.get('category');
             if (category && this.categories[category]) this.category = category;
 
             this.$watch('results', () => {
@@ -197,7 +200,11 @@ export default function registerAlpine(Alpine) {
 
         syncUrl() {
             const params = new URLSearchParams(window.location.search);
-            this.category !== 'all' ? params.set('category', this.category) : params.delete('category');
+            if (this.fixedCategory) {
+                params.delete('category');
+            } else {
+                this.category !== 'all' ? params.set('category', this.category) : params.delete('category');
+            }
             this.query.trim() ? params.set('q', this.query.trim()) : params.delete('q');
             const qs = params.toString();
             window.history.replaceState({}, '', window.location.pathname + (qs ? `?${qs}` : ''));
@@ -207,7 +214,7 @@ export default function registerAlpine(Alpine) {
     // Shared by the sign-in drawer and the login, register, forgot and reset password pages.
     Alpine.data('authForm', (type, options = {}) => ({
         type,
-        form: { name: '', email: '', phone: '', password: '', password_confirmation: '', remember: true, terms: false },
+        form: { name: '', email: options.email ?? '', phone: '', password: '', password_confirmation: '', remember: true, terms: false, token: options.token ?? '' },
         errors: options.errors ?? {},
         showPassword: false,
         sending: false,
@@ -226,7 +233,7 @@ export default function registerAlpine(Alpine) {
         validate() {
             const f = this.form;
             const e = {};
-            const needsEmail = ['login', 'register', 'forgot'].includes(this.type);
+            const needsEmail = ['login', 'register', 'forgot', 'reset'].includes(this.type);
             const newPassword = ['register', 'reset'].includes(this.type);
 
             if (this.type === 'register' && !f.name.trim()) e.name = 'Please enter your full name.';
@@ -251,13 +258,19 @@ export default function registerAlpine(Alpine) {
                 return;
             }
 
-            // Sign in and register post to Laravel; the server answers with where to go next.
-            if (['login', 'register'].includes(this.type)) {
+            // Every form posts to Laravel; sign in / register answer with where to go next,
+            // forgot / reset show their confirmation.
+            if (['login', 'register', 'forgot', 'reset'].includes(this.type)) {
                 this.sending = true;
                 try {
-                    const { ok, status, body } = await postJson(this.$root.getAttribute('action'), this.form);
-                    if (ok && body.redirect) {
+                    const { ok, status, body } = await postJson(this.$root.getAttribute('action') ?? this.$root.querySelector('form')?.getAttribute('action'), this.form);
+                    if (ok && body.redirect && ['login', 'register'].includes(this.type)) {
                         window.location.href = body.redirect;
+                        return;
+                    }
+                    if (ok) {
+                        this.done = true;
+                        this.sending = false;
                         return;
                     }
                     this.errors = status === 422 ? firstErrors(body) : { email: 'Something went wrong. Please refresh the page and try again.' };
@@ -269,7 +282,6 @@ export default function registerAlpine(Alpine) {
                 return;
             }
 
-            // Forgot / reset password: walk-through only — no email is sent yet.
             this.sending = true;
             setTimeout(() => {
                 this.sending = false;
@@ -282,53 +294,133 @@ export default function registerAlpine(Alpine) {
         },
     }));
 
-    // Quote / contact form: validates in the browser, then saves to Admin → Enquiries via POST /enquiries.
-    Alpine.data('contactForm', () => ({
-        form: { name: '', email: '', phone: '', subject: '', message: '', website: '' },
-        errors: {},
-        sending: false,
-        submitted: false,
-        failed: false,
+    // Quote / enquiry form (components/enquiry-form): validates in the browser, then POSTs
+    // multipart data (with any attached files) to /enquiries → Admin → Enquiries + email.
+    Alpine.data('contactForm', (defaults = {}) => {
+        const blank = () => ({
+            name: '', company: '', email: '', phone: '', subject: '', message: '', quantity: '', dimensions: '',
+            material: '', timeline: '', product: '', website: '', ...defaults,
+        });
 
-        validate() {
-            const errors = {};
-            if (!this.form.name.trim()) errors.name = 'Please tell us your name.';
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.form.email)) errors.email = 'Please enter a valid email address.';
-            if (this.form.phone && !/^[+\d\s()-]{7,}$/.test(this.form.phone)) errors.phone = 'Please enter a valid phone number.';
-            if (!this.form.subject) errors.subject = 'Please choose the service you need.';
-            if (this.form.message.trim().length < 10) errors.message = 'Please describe your project and how the part will be used.';
-            this.errors = errors;
+        return {
+            form: blank(),
+            files: [],
+            errors: {},
+            sending: false,
+            submitted: false,
+            failed: false,
 
-            return Object.keys(errors).length === 0;
-        },
+            validate() {
+                const errors = {};
+                if (!this.form.name.trim()) errors.name = 'Please tell us your name.';
+                if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.form.email)) errors.email = 'Please enter a valid email address.';
+                if (this.form.phone && !/^[+\d\s()-]{7,}$/.test(this.form.phone)) errors.phone = 'Please enter a valid phone number.';
+                if (!this.form.subject) errors.subject = 'Please choose an enquiry type.';
+                if (this.form.message.trim().length < 10) errors.message = 'Please describe your project and how the part will be used.';
+                if (this.files.some((f) => f.size > 20 * 1024 * 1024)) errors.files = 'Each file must be 20 MB or smaller.';
+                this.errors = errors;
 
-        async submit() {
-            if (!this.validate()) {
-                this.$nextTick(() => this.$root.querySelector('[aria-invalid="true"]')?.focus());
-                return;
-            }
-            this.sending = true;
-            this.failed = false;
-            try {
-                const { ok, status, body } = await postJson('/enquiries', this.form);
-                if (status === 422) {
-                    this.errors = firstErrors(body);
+                return Object.keys(errors).length === 0;
+            },
+
+            async submit() {
+                if (!this.validate()) {
                     this.$nextTick(() => this.$root.querySelector('[aria-invalid="true"]')?.focus());
                     return;
                 }
-                if (!ok) throw new Error(`HTTP ${status}`);
-                this.submitted = true;
-            } catch {
-                this.failed = true;
-            } finally {
-                this.sending = false;
-            }
+                this.sending = true;
+                this.failed = false;
+                try {
+                    const data = new FormData();
+                    Object.entries(this.form).forEach(([key, value]) => data.append(key, value ?? ''));
+                    this.files.forEach((file) => data.append('files[]', file));
+                    const response = await fetch('/enquiries', {
+                        method: 'POST',
+                        headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf() },
+                        body: data,
+                    });
+                    const body = await response.json().catch(() => ({}));
+                    if (response.status === 422) {
+                        const errors = firstErrors(body);
+                        // files.0, files.1 … → one message on the upload field.
+                        const fileError = Object.entries(errors).find(([key]) => key.startsWith('files'));
+                        if (fileError) errors.files = fileError[1];
+                        this.errors = errors;
+                        this.$nextTick(() => this.$root.querySelector('[aria-invalid="true"]')?.focus());
+                        return;
+                    }
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    this.submitted = true;
+                } catch {
+                    this.failed = true;
+                } finally {
+                    this.sending = false;
+                }
+            },
+
+            restart() {
+                this.form = blank();
+                this.files = [];
+                this.submitted = false;
+                this.failed = false;
+            },
+        };
+    });
+
+    // Product page: chosen variants and quantity, then Add to Cart / Buy Now.
+    Alpine.data('productPurchase', (config) => ({
+        qty: 1,
+        selected: Object.fromEntries(config.variants.map((group) => [group.name, group.values[0]?.label ?? ''])),
+
+        get extra() {
+            return config.variants.reduce((sum, group) => sum + (group.values.find((v) => v.label === this.selected[group.name])?.price ?? 0), 0);
         },
 
-        restart() {
-            this.form = { name: '', email: '', phone: '', subject: '', message: '', website: '' };
-            this.submitted = false;
-            this.failed = false;
+        get price() {
+            return '₹' + Number(config.price + this.extra).toLocaleString('en-IN');
+        },
+
+        add() {
+            return this.$store.ui.addToBag(config.slug, this.qty, this.selected);
+        },
+
+        buy() {
+            return this.$store.ui.buyNow(config.slug, this.qty, this.selected);
+        },
+    }));
+
+    // Razorpay Checkout on the payment page; opens automatically once the script has loaded.
+    Alpine.data('razorpayCheckout', (options) => ({
+        busy: false,
+
+        init() {
+            let tries = 0;
+            const wait = setInterval(() => {
+                if (window.Razorpay || ++tries > 50) {
+                    clearInterval(wait);
+                    if (window.Razorpay) this.open();
+                }
+            }, 100);
+        },
+
+        open() {
+            if (!window.Razorpay) {
+                this.$store.ui.notify('The payment window could not load. Please check your connection and try again.');
+                return;
+            }
+            this.busy = true;
+            const checkout = new window.Razorpay({
+                ...options,
+                handler: (response) => {
+                    this.$refs.paymentId.value = response.razorpay_payment_id;
+                    this.$refs.orderId.value = response.razorpay_order_id;
+                    this.$refs.signature.value = response.razorpay_signature;
+                    this.$refs.success.submit();
+                },
+                modal: { ondismiss: () => (this.busy = false) },
+            });
+            checkout.on('payment.failed', () => this.$refs.failure.submit());
+            checkout.open();
         },
     }));
 }

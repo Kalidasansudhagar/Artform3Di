@@ -25,8 +25,13 @@
             </dl>
 
             <div class="mt-auto flex flex-col gap-3 pt-10 sm:flex-row">
-                <x-button variant="dark" icon="shopping-bag" class="flex-1" @click="$store.ui.addToBag($store.ui.quickView.slug)">Add to bag</x-button>
-                <a :href="$store.ui.quickView?.url" class="btn btn-outline-dark flex-1"><span>View details</span><span class="btn-icon"><x-icon name="arrow-up-right" /></span></a>
+                <template x-if="$store.ui.quickView?.buyable && !$store.ui.quickView?.variants.length">
+                    <x-button variant="dark" icon="shopping-bag" class="flex-1" @click="$store.ui.addToBag($store.ui.quickView.slug)">Add to bag</x-button>
+                </template>
+                <template x-if="!$store.ui.quickView?.buyable">
+                    <a :href="'{{ route('contact') }}?type=Product%20Customisation&product=' + $store.ui.quickView?.slug + '#enquiry'" class="btn btn-dark flex-1"><span>Enquire for customisation</span><span class="btn-icon"><x-icon name="arrow-right" /></span></a>
+                </template>
+                <a :href="$store.ui.quickView?.url" class="btn btn-outline-dark flex-1"><span x-text="$store.ui.quickView?.buyable && $store.ui.quickView?.variants.length ? 'Choose options' : 'View details'">View details</span><span class="btn-icon"><x-icon name="arrow-up-right" /></span></a>
             </div>
         </div>
     </div>

@@ -4,8 +4,9 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['name', 'email', 'phone', 'subject', 'message', 'status', 'admin_notes'])]
+#[Fillable(['name', 'company', 'email', 'phone', 'subject', 'message', 'quantity', 'dimensions', 'material', 'timeline', 'product_id', 'attachments', 'status', 'admin_notes'])]
 class Enquiry extends Model
 {
     /** Status => [label, badge tone]. Tones map to the admin status-badge component. */
@@ -16,6 +17,30 @@ class Enquiry extends Model
         'won' => ['Won', 'good'],
         'closed' => ['Closed', 'critical'],
     ];
+
+    /** Status as the customer sees it in My Account → My quotes. */
+    public const CUSTOMER_LABELS = [
+        'new' => 'Received',
+        'in_progress' => 'In review',
+        'quoted' => 'Quote sent',
+        'won' => 'Confirmed',
+        'closed' => 'Closed',
+    ];
+
+    public function getCustomerStatusAttribute(): string
+    {
+        return self::CUSTOMER_LABELS[$this->status] ?? ucfirst(str_replace('_', ' ', $this->status));
+    }
+
+    protected function casts(): array
+    {
+        return ['attachments' => 'array'];
+    }
+
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class);
+    }
 
     public function getStatusLabelAttribute(): string
     {

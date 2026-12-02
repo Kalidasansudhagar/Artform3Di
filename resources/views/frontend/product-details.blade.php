@@ -1,17 +1,21 @@
 @extends('layouts.app')
 
 @section('title', $product['name'])
+@section('og_image', asset($product['image']))
+@section('og_type', 'product')
 @section('description', $product['excerpt'])
 @section('header_theme', 'light')
 
 @section('content')
+<x-schema.product :product="$product" />
+<x-schema.breadcrumbs :items="[['Shop', route('shop.index')], [$product['category_name'], $product['category_url']], [$product['name'], $product['url']]]" />
 
 <section class="bg-paper pt-[calc(var(--header-h)+2rem)] pb-24 lg:pt-[calc(var(--header-h)+3rem)] lg:pb-32">
     <div class="container-x">
         <nav aria-label="Breadcrumb" class="mono flex flex-wrap gap-x-2 text-smoke">
             <a href="{{ route('home') }}" class="hover:text-ink">Home</a><span>/</span>
             <a href="{{ route('shop.index') }}" class="hover:text-ink">Shop</a><span>/</span>
-            <a href="{{ route('shop.index', ['category' => $product['category']]) }}" class="hover:text-ink">{{ $product['category_name'] }}</a><span>/</span>
+            <a href="{{ $product['category_url'] }}" class="hover:text-ink">{{ $product['category_name'] }}</a><span>/</span>
             <span class="text-ink">{{ $product['name'] }}</span>
         </nav>
 
@@ -69,48 +73,74 @@
             <div class="min-w-0 lg:col-span-5">
                 <p class="eyebrow text-smoke" data-reveal>{{ $product['category_name'] }}</p>
                 <h1 class="display mt-6 text-display-3" data-split data-split-immediate data-delay="0.2">{{ $product['name'] }}</h1>
-                <p class="mt-6 text-2xl tabular-nums" data-reveal data-delay="0.3">{{ $product['price_label'] }}</p>
-                <p class="mt-8 leading-relaxed text-ink/70" data-reveal data-delay="0.35">
-                    {{ $product['excerpt'] }} Modelled in CAD and printed on our FDM print farm; available colours and finishes are confirmed when you order.
-                </p>
+                @php
+                    // Swatch colours for common finish / colour names (others show as plain pills).
+                    $swatches = ['antique bronze' => '#a8895a', 'bronze' => '#a8895a', 'ivory marble' => '#e8dfcf', 'ivory' => '#e8dfcf', 'graphite' => '#4a4c50', 'sandstone' => '#c2b4a0', 'black' => '#1a1a1c', 'white' => '#f5f3ee', 'grey' => '#8a8c90', 'gray' => '#8a8c90', 'gold' => '#c9a227', 'silver' => '#c0c3c7', 'red' => '#a5503f', 'blue' => '#3d5a80', 'green' => '#5f7a55'];
+                    $customiseUrl = route('contact', ['product' => $product['slug'], 'type' => 'Product Customisation']).'#enquiry';
+                @endphp
 
-                <div x-data="{ finish: 0, qty: 1 }" class="mt-10 space-y-8 border-t border-ink/10 pt-8" data-reveal data-delay="0.4">
-                    <fieldset>
-                        <legend class="mono text-smoke">Finish</legend>
-                        <div class="mt-4 flex flex-wrap gap-3">
-                            @foreach (['Antique Bronze' => '#a8895a', 'Ivory Marble' => '#e8dfcf', 'Graphite' => '#4a4c50', 'Sandstone' => '#c2b4a0'] as $label => $swatch)
-                                <button type="button" @click="finish = {{ $loop->index }}" :aria-pressed="finish === {{ $loop->index }}"
-                                        :class="finish === {{ $loop->index }} ? 'ring-ink' : 'ring-ink/15 hover:ring-ink/40'"
-                                        class="flex items-center gap-2.5 rounded-full py-1.5 pr-4 pl-1.5 text-sm ring-1 transition">
-                                    <span class="h-6 w-6 rounded-full ring-1 ring-ink/10" style="background: {{ $swatch }}"></span>{{ $label }}
-                                </button>
+                <div x-data="productPurchase(@js(['slug' => $product['slug'], 'price' => $product['price'], 'variants' => $product['variants']]))">
+                    @if ($product['buyable'])
+                        <p class="mt-6 text-2xl tabular-nums" data-reveal data-delay="0.3" x-text="price">{{ $product['price_label'] }}</p>
+                    @else
+                        <p class="mt-6 text-2xl tabular-nums" data-reveal data-delay="0.3">{{ $product['price_label'] }}</p>
+                    @endif
+                    <p class="mt-8 leading-relaxed text-ink/70" data-reveal data-delay="0.35">
+                        {{ $product['excerpt'] }}
+                        @if ($product['buyable'])
+                            Modelled in CAD and printed on our FDM print farm in Chennai.
+                        @else
+                            Made to order — tell us your size, material, design or quantity and we’ll send a quotation.
+                        @endif
+                    </p>
+
+                    <div class="mt-10 space-y-8 border-t border-ink/10 pt-8" data-reveal data-delay="0.4">
+                        @if ($product['buyable'])
+                            @foreach ($product['variants'] as $group)
+                                <fieldset>
+                                    <legend class="mono text-smoke">{{ $group['name'] }}: <span class="text-ink" x-text="selected[@js($group['name'])]"></span></legend>
+                                    <div class="mt-4 flex flex-wrap gap-3">
+                                        @foreach ($group['values'] as $value)
+                                            @php $swatch = $swatches[strtolower($value['label'])] ?? null; @endphp
+                                            <button type="button" @click="selected[@js($group['name'])] = @js($value['label'])" :aria-pressed="selected[@js($group['name'])] === @js($value['label'])"
+                                                    :class="selected[@js($group['name'])] === @js($value['label']) ? 'ring-ink' : 'ring-ink/15 hover:ring-ink/40'"
+                                                    @class(['flex items-center gap-2.5 rounded-full py-1.5 text-sm ring-1 transition', 'pr-4 pl-1.5' => $swatch, 'px-4' => ! $swatch])>
+                                                @if ($swatch)<span class="h-6 w-6 rounded-full ring-1 ring-ink/10" style="background: {{ $swatch }}"></span>@endif
+                                                {{ $value['label'] }}@if ($value['price'])<span class="text-ink/55">+₹{{ number_format($value['price']) }}</span>@endif
+                                            </button>
+                                        @endforeach
+                                    </div>
+                                </fieldset>
                             @endforeach
-                        </div>
-                    </fieldset>
 
-                    <div class="flex flex-col gap-3 sm:flex-row">
-                        <div class="flex h-14 items-center justify-between rounded-full px-2 ring-1 ring-ink/15 sm:w-36">
-                            <button type="button" class="icon-btn h-10 w-10" @click="qty = Math.max(1, qty - 1)" aria-label="Decrease quantity"><x-icon name="minus" /></button>
-                            <span class="tabular-nums" x-text="qty" aria-live="polite"></span>
-                            <button type="button" class="icon-btn h-10 w-10" @click="qty = Math.min(20, qty + 1)" aria-label="Increase quantity"><x-icon name="plus" /></button>
-                        </div>
-                        @if ($product['price'])
-                            <x-button variant="dark" size="lg" icon="shopping-bag" class="flex-1" ::disabled="$store.ui.bagBusy" @click="$store.ui.addToBag({{ Js::from($product['slug']) }}, qty)">Add to Cart</x-button>
+                            <div class="flex flex-col gap-3 sm:flex-row">
+                                <div class="flex h-14 items-center justify-between rounded-full px-2 ring-1 ring-ink/15 sm:w-36">
+                                    <button type="button" class="icon-btn h-10 w-10" @click="qty = Math.max(1, qty - 1)" aria-label="Decrease quantity"><x-icon name="minus" /></button>
+                                    <span class="tabular-nums" x-text="qty" aria-live="polite"></span>
+                                    <button type="button" class="icon-btn h-10 w-10" @click="qty = Math.min(20, qty + 1)" aria-label="Increase quantity"><x-icon name="plus" /></button>
+                                </div>
+                                <x-button variant="dark" size="lg" icon="shopping-bag" class="flex-1" ::disabled="$store.ui.bagBusy" @click="add()">Add to Cart</x-button>
+                            </div>
+                            <div class="flex gap-3">
+                                <x-button variant="outline-dark" size="lg" icon="arrow-right" class="flex-1" ::disabled="$store.ui.bagBusy" @click="buy()">Buy Now</x-button>
+                                <button type="button" class="icon-btn h-14 w-14 ring-1 ring-ink/15" @click="$store.ui.toggleWish('{{ $product['slug'] }}')" aria-label="Save to wishlist">
+                                    <x-icon name="heart" ::class="$store.ui.isWished('{{ $product['slug'] }}') && 'fill-current text-[#a5503f]'" />
+                                </button>
+                            </div>
+                            @if ($estimate = \App\Support\Shipping::estimate())
+                                <p class="flex items-center gap-2 text-sm text-ink/60"><x-icon name="truck" /> {{ $estimate }}</p>
+                            @endif
+                            <p class="text-sm text-ink/55">Need a custom size, colour or personalisation? <a href="{{ $customiseUrl }}" class="link-line is-static text-ink">Enquire for customisation</a></p>
                         @else
-                            <x-button :href="route('contact').'#enquiry'" variant="dark" size="lg" icon="shopping-bag" class="flex-1">Request a Quote</x-button>
+                            <div class="flex gap-3">
+                                <x-button :href="$customiseUrl" variant="dark" size="lg" icon="arrow-right" class="flex-1">Enquire for Customisation</x-button>
+                                <button type="button" class="icon-btn h-14 w-14 ring-1 ring-ink/15" @click="$store.ui.toggleWish('{{ $product['slug'] }}')" aria-label="Save to wishlist">
+                                    <x-icon name="heart" ::class="$store.ui.isWished('{{ $product['slug'] }}') && 'fill-current text-[#a5503f]'" />
+                                </button>
+                            </div>
+                            <p class="text-sm text-ink/55">Describe your requirement, quantity and dimensions, and attach reference images or design files.@if ($wa = \App\Support\Contact::whatsappUrl()) Or <a href="{{ $wa }}" target="_blank" rel="noopener" class="link-line is-static text-ink">WhatsApp us</a>.@endif</p>
                         @endif
                     </div>
-                    <div class="flex gap-3">
-                        @if ($product['price'])
-                            <x-button variant="outline-dark" size="lg" icon="arrow-right" class="flex-1" ::disabled="$store.ui.bagBusy" @click="$store.ui.buyNow({{ Js::from($product['slug']) }}, qty)">Buy Now</x-button>
-                        @else
-                            <x-button :href="route('contact').'#enquiry'" variant="outline-dark" size="lg" icon="arrow-right" class="flex-1">Ask About This Piece</x-button>
-                        @endif
-                        <button type="button" class="icon-btn h-14 w-14 ring-1 ring-ink/15" @click="$store.ui.toggleWish('{{ $product['slug'] }}')" aria-label="Save to wishlist">
-                            <x-icon name="heart" ::class="$store.ui.isWished('{{ $product['slug'] }}') && 'fill-current text-[#a5503f]'" />
-                        </button>
-                    </div>
-                    <p class="text-sm text-ink/55">Need a custom size, colour or personalisation? <a href="{{ route('contact') }}#enquiry" class="link-line is-static text-ink">Request a quote</a></p>
                 </div>
 
                 {{-- Accordions --}}
@@ -142,7 +172,7 @@
                                             @break
                                         @case('specifications')
                                             <dl class="divide-y divide-ink/10">
-                                                @foreach (['Category' => $product['category_name'], 'Process' => 'FDM 3D printing', 'Finish' => 'Confirmed when you order', 'Weight' => $product['weight'], 'Made' => 'To order, in Chennai'] as $term => $value)
+                                                @foreach (['Category' => $product['category_name'], 'Process' => 'FDM 3D printing', 'Options' => collect($product['variants'])->pluck('name')->implode(', ') ?: 'Confirmed when you order', 'Weight' => $product['weight'], 'Made' => 'To order, in Chennai'] as $term => $value)
                                                     <div class="flex justify-between gap-6 py-2.5"><dt class="text-smoke">{{ $term }}</dt><dd class="text-right text-ink">{{ $value }}</dd></div>
                                                 @endforeach
                                             </dl>

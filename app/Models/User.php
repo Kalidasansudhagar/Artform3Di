@@ -33,6 +33,16 @@ class User extends Authenticatable
         ];
     }
 
+    /** "Priya Raman" → "PR", "Priya" → "P" (shown in the header and bottom bar). */
+    public function getInitialsAttribute(): string
+    {
+        $parts = preg_split('/\s+/', trim((string) $this->name)) ?: [];
+        $first = $parts[0] ?? '';
+        $last = count($parts) > 1 ? end($parts) : '';
+
+        return mb_strtoupper(mb_substr($first, 0, 1).mb_substr($last, 0, 1)) ?: '?';
+    }
+
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class)->latest();

@@ -10,6 +10,13 @@
 @section('content')
 <a href="{{ route('admin.orders.index') }}" class="inline-flex items-center gap-2 text-sm text-ink/60 hover:text-ink"><x-icon name="arrow-left" /> All orders</a>
 
+@if ($order->cancel_requested_at && $order->status !== 'cancelled')
+    <div class="mt-6 flex items-start gap-3 rounded-xl bg-[#c08417]/12 px-4 py-3 text-sm" role="alert">
+        <x-icon name="clock" class="mt-0.5 shrink-0 text-[#c08417]" />
+        <span><span class="font-semibold">Cancellation requested</span> on {{ $order->cancel_requested_at->format('j M Y, g:i a') }}.@if ($order->cancellation_reason) Reason: “{{ $order->cancellation_reason }}”.@endif Set the status to Cancelled (and refund if paid) using the panel on the right.</span>
+    </div>
+@endif
+
 <div class="mt-6 grid gap-4 xl:grid-cols-12">
     <div class="space-y-4 xl:col-span-8">
         <section class="admin-card">
@@ -19,7 +26,10 @@
                     <h2 class="mt-2 text-2xl font-semibold tracking-tight">Order {{ $order->number }}</h2>
                     <p class="mt-1 text-sm text-smoke">Placed {{ $order->created_at->format('j M Y, g:i a') }} · {{ $order->created_at->diffForHumans() }}</p>
                 </div>
-                <x-admin.status-badge :tone="$order->status_tone" :label="$order->status_label" />
+                <div class="flex flex-wrap gap-2">
+                    <x-admin.status-badge :tone="$order->status_tone" :label="$order->status_label" />
+                    <x-admin.status-badge :tone="$order->payment_status_tone" :label="$order->payment_status_label" />
+                </div>
             </div>
 
             <div class="mt-8 overflow-x-auto">
@@ -40,6 +50,7 @@
                                         @if ($item->image)<img src="{{ asset($item->image) }}" alt="" class="h-12 w-10 rounded-md object-cover" width="40" height="48">@endif
                                         <div>
                                             <p class="font-semibold">{{ $item->product_name }}</p>
+                                            @if ($item->options_label)<p class="text-xs text-ink/70">{{ $item->options_label }}</p>@endif
                                             @if ($item->product_id)
                                                 <a href="{{ route('admin.products.edit', $item->product_id) }}" class="text-xs text-smoke hover:underline">Edit product</a>
                                             @else
@@ -55,6 +66,8 @@
                         @endforeach
                     </tbody>
                     <tfoot class="border-t border-ink/10">
+                        <tr><td colspan="3" class="pt-3 text-right text-smoke">Subtotal</td><td class="pt-3 text-right tabular-nums">{{ \App\Models\Order::money($order->subtotal) }}</td></tr>
+                        <tr><td colspan="3" class="text-right text-smoke">Shipping</td><td class="text-right tabular-nums">{{ $order->shipping ? \App\Models\Order::money($order->shipping) : 'Free' }}</td></tr>
                         <tr><td colspan="3" class="py-3 text-right text-smoke">Total</td><td class="py-3 text-right text-lg font-semibold tabular-nums">{{ \App\Models\Order::money($order->total) }}</td></tr>
                     </tfoot>
                 </table>
@@ -107,10 +120,58 @@
                     @endforeach
                 </select>
                 <p class="mt-1.5 text-xs text-smoke">The customer sees this status in My Account.</p>
+                <label class="mt-3 flex cursor-pointer items-center gap-2 text-sm">
+                    <input type="checkbox" name="notify" value="1" class="accent-ink" checked> Email the customer if the status changes
+                </label>
+            </div>
+            <div>
+                <label for="payment_status" class="text-sm font-medium">Payment</label>
+                <select id="payment_status" name="payment_status" class="admin-input mt-2">
+                    @foreach (\App\Models\Order::PAYMENT_STATUSES as $key => [$label])
+                        <option value="{{ $key }}" @selected(old('payment_status', $order->payment_status) === $key)>{{ $label }}</option>
+                    @endforeach
+                </select>
+                <p class="mt-1.5 text-xs text-smoke">
+                    @if ($order->razorpay_payment_id)Razorpay payment {{ $order->razorpay_payment_id }}@if ($order->paid_at) · paid {{ $order->paid_at->format('j M Y, g:i a') }}@endif.
+                    @elseif ($order->payment_method === 'cod')Mark as Paid when cash is collected on delivery.
+                    @else Online payments update automatically.@endif
+                    @if ($order->refund_id) Refund {{ $order->refund_id }}.@endif
+                </p>
             </div>
             <x-admin.input name="admin_notes" label="Internal notes" type="textarea" rows="6" :value="old('admin_notes', $order->admin_notes)" hint="Only visible to admins." />
             <button type="submit" class="btn btn-dark w-full"><span>Save changes</span><span class="btn-icon"><x-icon name="check" /></span></button>
         </form>
+
+        @if ($order->payment_status === 'paid')
+            <form method="POST" action="{{ route('admin.orders.refund', $order) }}" class="admin-card mt-4" x-data
+                  @submit="if (!confirm('Cancel order {{ $order->number }} and refund {{ \App\Models\Order::money($order->total) }}? This cannot be undone.')) $event.preventDefault()">
+                @csrf
+                <h3 class="font-semibold">Cancel &amp; refund</h3>
+                <p class="mt-1 text-sm text-smoke">
+                    @if ($order->payment_method === 'razorpay')
+                        Refunds {{ \App\Models\Order::money($order->total) }} to the customer through Razorpay and cancels the order.
+                    @else
+                        Marks the order as cancelled and refunded — refund the customer yourself first.
+                    @endif
+                </p>
+                <button type="submit" class="mt-4 inline-flex items-center gap-2 text-sm font-semibold text-[#b5432f] hover:underline"><x-icon name="rotate-ccw" /> Cancel &amp; refund</button>
+            </form>
+        @endif
+
+        <section class="admin-card mt-4">
+            <h3 class="font-semibold">Payments</h3>
+            @forelse ($order->payments as $payment)
+                <a href="{{ route('admin.payments.show', $payment) }}" class="mt-3 flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-sm ring-1 ring-ink/[0.06] transition hover:bg-[#faf8f4]">
+                    <span>
+                        <span class="font-semibold tabular-nums">{{ \App\Models\Order::money($payment->amount) }}</span> · {{ $payment->method_label }}
+                        <span class="block text-xs text-smoke">{{ ($payment->paid_at ?? $payment->created_at)->format('j M Y, g:i a') }}</span>
+                    </span>
+                    <x-admin.status-badge :tone="$payment->status_tone" :label="$payment->status_label" />
+                </a>
+            @empty
+                <p class="mt-2 text-sm text-smoke">No payment recorded yet.</p>
+            @endforelse
+        </section>
     </aside>
 </div>
 @endsection

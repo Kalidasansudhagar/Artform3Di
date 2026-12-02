@@ -27,6 +27,12 @@
                         <button type="button" @click="show = false" class="text-smoke hover:text-ink" aria-label="Dismiss"><x-icon name="x" /></button>
                     </div>
                 @endif
+                @if (session('error'))
+                    <div class="mb-6 flex items-center gap-3 rounded-xl bg-[#b5432f]/10 px-4 py-3 text-sm" role="alert">
+                        <x-icon name="circle-x" class="shrink-0 text-[#b5432f]" />
+                        <span>{{ session('error') }}</span>
+                    </div>
+                @endif
                 @if ($errors->any())
                     <div class="mb-6 flex items-center gap-3 rounded-xl bg-[#b5432f]/10 px-4 py-3 text-sm" role="alert">
                         <x-icon name="circle-x" class="shrink-0 text-[#b5432f]" />

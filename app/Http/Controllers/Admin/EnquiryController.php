@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\Enquiry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Illuminate\View\View;
 
 class EnquiryController extends Controller
@@ -42,16 +44,31 @@ class EnquiryController extends Controller
 
     public function update(Request $request, Enquiry $enquiry): RedirectResponse
     {
-        $enquiry->update($request->validate([
+        $data = $request->validate([
             'status' => ['required', Rule::in(array_keys(Enquiry::STATUSES))],
             'admin_notes' => ['nullable', 'string', 'max:5000'],
-        ]));
+        ]);
+        $statusChanged = $data['status'] !== $enquiry->status;
+        $enquiry->update($data);
+        if ($statusChanged) {
+            \App\Support\Notify::enquiryStatus($enquiry);
+        }
 
         return back()->with('status', 'Enquiry updated.');
     }
 
+    /** Download an attached file (stored privately, admins only). */
+    public function download(Enquiry $enquiry, int $index): StreamedResponse
+    {
+        $file = $enquiry->attachments[$index] ?? abort(404);
+        abort_unless(Storage::disk('local')->exists($file['path']), 404);
+
+        return Storage::disk('local')->download($file['path'], $file['name']);
+    }
+
     public function destroy(Enquiry $enquiry): RedirectResponse
     {
+        Storage::disk('local')->delete(array_column($enquiry->attachments ?? [], 'path'));
         $enquiry->delete();
 
         return redirect()->route('admin.enquiries.index')->with('status', 'Enquiry deleted.');

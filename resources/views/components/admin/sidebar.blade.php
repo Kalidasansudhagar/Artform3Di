@@ -2,6 +2,8 @@
 @php
     $newEnquiries = \App\Models\Enquiry::query()->where('status', 'new')->count();
     $pendingOrders = \App\Models\Order::query()->where('status', 'pending')->count();
+    $paymentLinks = (bool) config('artform.features.payment_links');
+    $openLinks = $paymentLinks ? \App\Models\PaymentLink::query()->where('status', 'created')->count() : 0;
     $groups = [
         'Overview' => [
             ['Dashboard', 'layout-dashboard', 'admin.dashboard', 'admin.dashboard', null],
@@ -13,6 +15,9 @@
         ],
         'Shop' => [
             ['Orders', 'package', 'admin.orders.index', 'admin.orders.*', $pendingOrders ?: null],
+            ['Payments', 'credit-card', 'admin.payments.index', 'admin.payments.*', null],
+            ...($paymentLinks ? [['Payment links', 'send', 'admin.payment-links.index', 'admin.payment-links.*', $openLinks ?: null]] : []),
+            ['Categories', 'layers', 'admin.categories.index', 'admin.categories.*', null],
             ['Products', 'box', 'admin.products.index', 'admin.products.*', null],
         ],
         'Website' => [

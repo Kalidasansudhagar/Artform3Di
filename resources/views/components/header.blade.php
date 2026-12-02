@@ -4,11 +4,14 @@
 @php
     $links = [
         ['label' => 'Home', 'route' => 'home', 'match' => 'home'],
-        ['label' => 'Shop', 'route' => 'shop.index', 'match' => 'shop.*'],
-        ['label' => '3D Printing', 'route' => 'services', 'match' => 'services'],
-        ['label' => 'Drones', 'route' => 'drones', 'match' => 'drones'],
-        ['label' => 'About Us', 'route' => 'about', 'match' => 'about'],
-        ['label' => 'Contact', 'route' => 'contact', 'match' => 'contact'],
+        ['label' => 'Services', 'route' => 'services', 'match' => ['services', 'services.*', 'corporate'],
+            'children' => collect(\App\Support\Services::all())->map(fn ($s) => [$s['short'], $s['url']])->values()->push(['Corporate & Bulk Orders', route('corporate')])->all()],
+        ['label' => 'Shop', 'route' => 'shop.index', 'match' => ['shop.*', 'cart.*', 'checkout'],
+            'children' => collect(\App\Support\Catalog::collections())->map(fn ($c) => [$c['title'], $c['url']])->prepend(['All products', route('shop.index')])->all()],
+        ['label' => 'Projects', 'route' => 'projects.index', 'match' => 'projects.*'],
+        ['label' => 'About Us', 'route' => 'about', 'match' => ['about', 'facility', 'quality'],
+            'children' => [['About Artform 3Di', route('about')], ['Our Facility & Capabilities', route('facility')], ['Quality & Materials', route('quality')]]],
+        ['label' => 'Contact Us', 'route' => 'contact', 'match' => 'contact'],
     ];
 @endphp
 
@@ -18,23 +21,44 @@
             <x-logo :tone="$theme === 'light' ? 'dark' : 'light'" />
         </a>
 
-        <nav class="hidden items-center gap-9 lg:flex" aria-label="Primary">
+        <nav class="hidden items-center gap-7 lg:flex xl:gap-9" aria-label="Primary">
             @foreach ($links as $link)
-                @php $active = request()->routeIs($link['match']); @endphp
-                <a href="{{ route($link['route']) }}" @class(['nav-link', 'is-active' => $active]) @if ($active) aria-current="page" @endif>{{ $link['label'] }}</a>
+                @php $active = request()->routeIs(...(array) $link['match']); @endphp
+                @if (isset($link['children']))
+                    <div class="relative" x-data="{ open: false }" @mouseenter="open = true" @mouseleave="open = false" @focusin="open = true" @focusout="if (!$el.contains($event.relatedTarget)) open = false" @keydown.escape="open = false">
+                        <a href="{{ route($link['route']) }}" @class(['nav-link inline-flex items-center gap-1', 'is-active' => $active]) @if ($active) aria-current="page" @endif :aria-expanded="open">
+                            {{ $link['label'] }} <x-icon name="chevron-down" class="text-[11px] transition-transform duration-300" ::class="open && 'rotate-180'" />
+                        </a>
+                        <div x-cloak x-show="open" x-transition.opacity.duration.200ms class="absolute top-full left-1/2 z-10 -translate-x-1/2 pt-4">
+                            <ul class="min-w-[17rem] bg-paper p-2 text-ink shadow-2xl ring-1 ring-ink/10">
+                                @foreach ($link['children'] as [$label, $url])
+                                    <li><a href="{{ $url }}" class="block px-4 py-2.5 text-[13px] whitespace-nowrap text-ink/75 transition hover:bg-bone hover:text-ink">{{ $label }}</a></li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    </div>
+                @else
+                    <a href="{{ route($link['route']) }}" @class(['nav-link', 'is-active' => $active]) @if ($active) aria-current="page" @endif>{{ $link['label'] }}</a>
+                @endif
             @endforeach
         </nav>
 
         <div class="-mr-2 flex items-center">
+            <x-button :href="route('contact').'#enquiry'" variant="brass" size="sm" icon="arrow-right" class="mr-2 hidden xl:inline-flex">Get a Quote</x-button>
             <button type="button" class="icon-btn" @click="$store.ui.openSearch()" aria-label="Search">
                 <x-icon name="search" />
             </button>
             @auth
-                <a href="{{ route('account') }}" class="icon-btn hidden sm:inline-flex" aria-label="My account">
-                    <x-icon name="user-round" />
+                @php $unreadNotes = auth()->user()->unreadNotifications()->count(); @endphp
+                <a href="{{ route('account') }}#notifications" class="icon-btn relative" aria-label="Notifications{{ $unreadNotes ? ' ('.$unreadNotes.' unread)' : '' }}">
+                    <x-icon name="bell" />
+                    @if ($unreadNotes)<span class="bag-count">{{ $unreadNotes > 9 ? '9+' : $unreadNotes }}</span>@endif
+                </a>
+                <a href="{{ route('account') }}" class="icon-btn" aria-label="My account — {{ auth()->user()->name }}" title="{{ auth()->user()->name }}">
+                    <span class="flex h-8 w-8 items-center justify-center rounded-full bg-brass text-[12px] font-semibold tracking-wide text-ink">{{ auth()->user()->initials }}</span>
                 </a>
             @else
-                <button type="button" class="icon-btn hidden sm:inline-flex" @click="$store.ui.account()" aria-label="Account">
+                <button type="button" class="icon-btn" @click="$store.ui.account()" aria-label="Account">
                     <x-icon name="user-round" />
                 </button>
             @endauth
@@ -68,7 +92,7 @@
         <nav class="flex-1 overflow-y-auto px-5 pt-6 sm:px-8" aria-label="Mobile">
             <ul class="border-t border-bone/10">
                 @foreach ($links as $i => $link)
-                    @php $active = request()->routeIs($link['match']); @endphp
+                    @php $active = request()->routeIs(...(array) $link['match']); @endphp
                     <li class="border-b border-bone/10"
                         x-show="$store.ui.menuOpen"
                         x-transition:enter="transition duration-700 ease-[var(--ease-expo)]"
@@ -87,6 +111,7 @@
         </nav>
 
         <div class="space-y-5 px-5 pt-8 pb-[max(2rem,env(safe-area-inset-bottom))] text-sm text-bone/70 sm:px-8">
+            <x-button :href="route('contact').'#enquiry'" variant="brass" class="w-full">Get a Quote</x-button>
             <div class="flex gap-3">
                 <button type="button" class="btn btn-outline-light btn-sm flex-1" @click="$store.ui.openSearch()"><x-icon name="search" /> <span>Search</span></button>
                 @auth

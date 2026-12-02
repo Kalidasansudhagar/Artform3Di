@@ -26,7 +26,7 @@ class DynamicContentTest extends TestCase
     private function product(array $attributes = []): Product
     {
         return Product::query()->create($attributes + [
-            'name' => 'Desk Organiser', 'slug' => 'desk-organiser', 'category' => 'decorative-sculptures', 'price' => 1499, 'images' => [], 'is_active' => true,
+            'name' => 'Desk Organiser', 'slug' => 'desk-organiser', 'category' => 'home-desk-decor', 'price' => 1499, 'images' => [], 'is_active' => true,
         ]);
     }
 
@@ -41,7 +41,7 @@ class DynamicContentTest extends TestCase
         ]);
 
         // WhatsApp button in the closing call-to-action (home, about, 3D printing, drones).
-        foreach (['/', '/about', '/3d-printing', '/drones'] as $url) {
+        foreach (['/', '/about', '/services', '/projects'] as $url) {
             $this->get($url)->assertSee('https://wa.me/919876543210', false)->assertDontSee('916381298393');
         }
 
@@ -75,7 +75,7 @@ class DynamicContentTest extends TestCase
         $this->get('/shop/desk-organiser')->assertOk()->assertSee('Holds pens, cards and a phone.')->assertSee('PETG, matte black');
 
         $this->actingAs($this->admin())->put("/admin/products/{$product->id}", [
-            'name' => 'Desk Organiser Pro', 'category' => 'decorative-sculptures', 'price' => '', 'is_active' => 1,
+            'name' => 'Desk Organiser Pro', 'category' => 'home-desk-decor', 'price' => '', 'is_active' => 1,
         ]);
 
         $this->get('/shop')->assertSee('Desk Organiser Pro')->assertSee('Price on request');
@@ -87,7 +87,7 @@ class DynamicContentTest extends TestCase
         $product = $this->product();
         $admin = $this->admin();
 
-        $this->actingAs($admin)->put("/admin/products/{$product->id}", ['name' => 'Desk Organiser', 'category' => 'decorative-sculptures', 'is_active' => 0]);
+        $this->actingAs($admin)->put("/admin/products/{$product->id}", ['name' => 'Desk Organiser', 'category' => 'home-desk-decor', 'is_active' => 0]);
         $this->get('/')->assertDontSee('Desk Organiser');
         $this->get('/shop')->assertDontSee('Desk Organiser');
         $this->get('/shop/desk-organiser')->assertNotFound();
@@ -114,11 +114,11 @@ class DynamicContentTest extends TestCase
         $project = Project::query()->sole();
 
         $this->get('/')->assertSee('Sensor Housing')->assertSee('Enclosure for a sensor board.');
-        $this->get('/3d-printing')->assertSee('Sensor Housing');
+        $this->get('/services')->assertSee('Sensor Housing');
 
         $this->actingAs($admin)->put("/admin/projects/{$project->id}", ['title' => 'Sensor Housing', 'category' => 'Product Development', 'summary' => 'Enclosure for a sensor board.', 'is_active' => 0]);
         $this->get('/')->assertDontSee('Sensor Housing');
-        $this->get('/3d-printing')->assertDontSee('Sensor Housing');
+        $this->get('/services')->assertDontSee('Sensor Housing');
     }
 
     public function test_homepage_survives_more_than_six_projects(): void

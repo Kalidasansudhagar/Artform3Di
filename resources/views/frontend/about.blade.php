@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'About Us')
-@section('description', 'Artform 3Di began in 2024 with one 3D printer and has grown into a 15-machine FDM printing and product-development setup in Sholinganallur, Chennai.')
+@section('title_full', 'About Artform 3Di – 3D Printing & Manufacturing')
+@section('description', 'Artform 3Di turns ideas, designs and real-world problems into physical solutions — FDM 3D printing, rapid prototyping, CAD modelling, parts restoration and small-batch manufacturing in Sholinganallur, Chennai.')
 @section('header_theme', 'light')
 
 {{--
@@ -20,7 +20,7 @@
         </h1>
         <div class="mt-14 grid gap-8 lg:grid-cols-12" data-reveal data-delay="0.7">
             <p class="lead text-ink/70 lg:col-span-5 lg:col-start-8">
-                What began in 2024 with one 3D printer has grown into a 15-machine FDM printing and product-development setup in Sholinganallur, Chennai.
+                At Artform 3Di, we turn ideas, designs and real-world problems into physical solutions. Based in Sholinganallur, Chennai, we provide FDM 3D printing, rapid prototyping, CAD modelling, parts restoration and small-batch manufacturing services — for businesses, institutions, professionals and individuals.
             </p>
         </div>
     </div>
@@ -76,10 +76,11 @@
         </div>
         <div class="lg:col-span-6 lg:col-start-7">
             <x-eyebrow number="04" class="text-smoke">Our Setup</x-eyebrow>
-            <h2 class="display mt-8 text-display-2" data-split>A 15-machine <em>FDM print farm.</em></h2>
-            <p class="lead mt-8 text-ink/70" data-reveal>Machine build volumes from approximately 250 mm to 400 mm cube, a range of engineering and general-purpose materials, and dedicated CAD design support using SolidWorks and Fusion 360.</p>
+            <h2 class="display mt-8 text-display-2" data-split>Design expertise <em>meets additive manufacturing.</em></h2>
+            <p class="lead mt-8 text-ink/70" data-reveal>Our {{ config('artform.capability.machines') }}-machine 3D printing farm supports projects ranging from individual prototypes to small production batches. With print capabilities across machine sizes from {{ config('artform.capability.build_volume') }}, a selection of engineering and general-purpose materials, and dedicated CAD design support using SolidWorks and Fusion 360, we help customers move from concept to a usable physical part.</p>
+            <p class="mt-6 leading-relaxed text-ink/65" data-reveal>Whether you are developing a new product, recreating a broken component, building an IoT enclosure, preparing an engineering project or producing a customised model, Artform 3Di works with you to identify a practical design and manufacturing approach.</p>
             <ul class="mt-12 grid gap-px bg-ink/10 sm:grid-cols-3" data-reveal>
-                @foreach ([['scan', 'CAD design & modelling'], ['printer', '15 FDM 3D printers'], ['wrench', 'Painting & finishing']] as [$icon, $label])
+                @foreach ([['scan', 'CAD design & modelling'], ['printer', config('artform.capability.machines').' FDM 3D printers'], ['wrench', 'Painting & finishing']] as [$icon, $label])
                     <li class="bg-bone p-6">
                         <x-icon :name="$icon" class="text-2xl text-brass" />
                         <p class="mt-4 text-[15px] font-medium">{{ $label }}</p>
@@ -90,13 +91,13 @@
     </div>
 </section>
 
-{{-- Creative manufacturing approach --}}
+{{-- Values --}}
 <section class="section bg-paper">
     <div class="container-x">
         <div class="grid gap-10 lg:grid-cols-12">
             <div class="lg:col-span-6">
-                <x-eyebrow number="05" class="text-smoke">Our Approach</x-eyebrow>
-                <h2 class="display mt-8 text-display-2" data-split>Listen, understand, <em>explore what can be done.</em></h2>
+                <x-eyebrow number="05" class="text-smoke">Our Values</x-eyebrow>
+                <h2 class="display mt-8 text-display-2" data-split>What we <em>stand for.</em></h2>
             </div>
             <div class="lg:col-span-5 lg:col-start-8">
                 <div class="media-frame aspect-[10/13]" data-reveal-image>
@@ -105,20 +106,26 @@
             </div>
         </div>
 
-        <ol class="mt-20 grid gap-px bg-ink/10 md:grid-cols-2 lg:grid-cols-4">
+        <ol class="mt-20 grid gap-px bg-ink/10 sm:grid-cols-2 lg:grid-cols-5">
             @foreach ([
-                ['Listen carefully', 'Every project starts with understanding what you need and how the part will be used.'],
-                ['Understand the problem', 'We review geometry, material, tolerances and feasibility before quoting.'],
-                ['Keep learning', 'An unfamiliar requirement is an opportunity to learn, not a reason to turn someone away.'],
-                ['Stay committed', 'We explain the practical possibilities and stay committed to what we promise.'],
+                ['Quality and Precision', 'Careful design, print settings and inspection on every part.'],
+                ['Innovation', 'New materials, methods and ideas to solve each requirement.'],
+                ['Customer Satisfaction', 'We listen carefully and stay committed to what we promise.'],
+                ['Reliability', 'Clear quotations, honest timelines and consistent results.'],
+                ['Continuous Improvement', 'Every project teaches us something we bring to the next.'],
             ] as $i => [$title, $text])
-                <li class="bg-paper p-8 lg:p-10" data-reveal>
+                <li class="bg-paper p-8" data-reveal>
                     <span class="numeral text-6xl text-brass">0{{ $i + 1 }}</span>
-                    <h3 class="display mt-8 text-3xl">{{ $title }}</h3>
+                    <h3 class="display mt-8 text-2xl">{{ $title }}</h3>
                     <p class="mt-3 leading-relaxed text-ink/60">{{ $text }}</p>
                 </li>
             @endforeach
         </ol>
+
+        <div class="mt-16 flex flex-wrap gap-x-8 gap-y-4" data-reveal>
+            <a href="{{ route('facility') }}" class="link-line is-static text-sm font-semibold tracking-[0.12em] uppercase">Our facility &amp; capabilities <x-icon name="arrow-right" /></a>
+            <a href="{{ route('quality') }}" class="link-line is-static text-sm font-semibold tracking-[0.12em] uppercase">Quality &amp; materials <x-icon name="arrow-right" /></a>
+        </div>
     </div>
 </section>
 
