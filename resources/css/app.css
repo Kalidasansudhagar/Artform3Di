@@ -407,6 +407,22 @@
         @apply pointer-events-none absolute top-6 left-0 origin-left text-base text-smoke transition-all duration-300 ease-expo peer-focus:top-0 peer-focus:text-[11px] peer-focus:tracking-[0.2em] peer-focus:uppercase peer-[:not(:placeholder-shown)]:top-0 peer-[:not(:placeholder-shown)]:text-[11px] peer-[:not(:placeholder-shown)]:tracking-[0.2em] peer-[:not(:placeholder-shown)]:uppercase;
     }
 
+    /* Browser autofill (saved email / password): float the label like a typed value,
+       and keep the field's own background instead of the browser's blue/yellow fill. */
+    .field-input:-webkit-autofill ~ .field-label,
+    .field-input:autofill ~ .field-label {
+        @apply top-0 text-[11px] tracking-[0.2em] uppercase;
+    }
+
+    .field-input:-webkit-autofill,
+    .field-input:-webkit-autofill:hover,
+    .field-input:-webkit-autofill:focus {
+        -webkit-text-fill-color: var(--color-ink);
+        caret-color: var(--color-ink);
+        box-shadow: 0 0 0 1000px var(--color-paper) inset;
+        transition: background-color 9999s ease-out 0s;
+    }
+
     .field-error {
         @apply mt-2 text-xs text-[#a5503f];
     }
