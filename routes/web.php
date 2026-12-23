@@ -41,6 +41,8 @@ Route::controller(AccountController::class)->group(function () {
         Route::post('/login', 'authenticate')->middleware('throttle:10,1')->name('login.store');
         Route::get('/register', 'register')->name('register');
         Route::post('/register', 'storeRegistration')->middleware('throttle:10,1')->name('register.store');
+        Route::get('/auth/google', [\App\Http\Controllers\GoogleLoginController::class, 'redirect'])->middleware('throttle:20,1')->name('auth.google');
+        Route::get('/auth/google/callback', [\App\Http\Controllers\GoogleLoginController::class, 'callback'])->middleware('throttle:20,1')->name('auth.google.callback');
         Route::get('/forgot-password', 'forgotPassword')->name('password.request');
         Route::post('/forgot-password', 'sendResetLink')->middleware('throttle:5,1')->name('password.email');
         Route::get('/reset-password/{token?}', 'resetPassword')->name('password.reset');

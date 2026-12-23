@@ -16,7 +16,8 @@
             <h2 id="account-drawer-title" class="display text-4xl">Welcome <em>back.</em></h2>
             <p class="mt-3 text-sm leading-relaxed text-ink/60">Sign in to view your orders, saved pieces and commissions.</p>
 
-            <x-login-form id-prefix="drawer-" class="mt-10" />
+            <x-google-button class="mt-10" />
+            <x-login-form id-prefix="drawer-" class="mt-8" />
 
             <div class="mt-10 border-t border-ink/10 pt-8">
                 <p class="text-sm text-ink/70">New to ARTFORM 3Di?</p>
