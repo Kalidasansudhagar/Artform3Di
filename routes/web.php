@@ -93,6 +93,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::resource('payment-links', Admin\PaymentLinkController::class)->only(['index', 'create', 'store']);
         Route::post('payment-links/{paymentLink}/refresh', [Admin\PaymentLinkController::class, 'refresh'])->name('payment-links.refresh');
         Route::post('payment-links/{paymentLink}/cancel', [Admin\PaymentLinkController::class, 'cancel'])->name('payment-links.cancel');
+        Route::post('enquiries/{enquiry}/reply', [Admin\EnquiryController::class, 'reply'])->middleware('throttle:20,1')->name('enquiries.reply');
+        Route::get('enquiries/{enquiry}/replies/{reply}/files/{index}', [Admin\EnquiryController::class, 'replyDownload'])->whereNumber('index')->name('enquiries.replies.download');
         Route::get('enquiries/{enquiry}/files/{index}', [Admin\EnquiryController::class, 'download'])->whereNumber('index')->name('enquiries.download');
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'show', 'update', 'destroy']);
         Route::resource('categories', Admin\CategoryController::class)->except('show');

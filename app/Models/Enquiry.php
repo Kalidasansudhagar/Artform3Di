@@ -37,6 +37,11 @@ class Enquiry extends Model
         return ['attachments' => 'array'];
     }
 
+    public function replies(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(EnquiryReply::class)->oldest();
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

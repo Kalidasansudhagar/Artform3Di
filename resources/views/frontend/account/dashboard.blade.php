@@ -225,6 +225,12 @@
                                         <span class="mono text-brass">{{ $enquiry->customer_status }}</span>
                                     </div>
                                     <p class="mt-3 line-clamp-2 text-sm leading-relaxed text-ink/70">{{ $enquiry->message }}</p>
+                                    @foreach ($enquiry->replies as $reply)
+                                        <div class="mt-3 border-l-2 border-brass bg-bone px-4 py-3">
+                                            <p class="text-xs text-smoke"><span class="font-semibold text-ink">Reply from Artform 3Di</span> · {{ $reply->created_at->format('j M Y') }}@if ($reply->attachments) · {{ count($reply->attachments) }} {{ \Illuminate\Support\Str::plural('file', count($reply->attachments)) }} in your email @endif</p>
+                                            <p class="mt-1.5 text-sm leading-relaxed whitespace-pre-line text-ink/80">{{ $reply->body }}</p>
+                                        </div>
+                                    @endforeach
                                 </li>
                             @endforeach
                         </ul>

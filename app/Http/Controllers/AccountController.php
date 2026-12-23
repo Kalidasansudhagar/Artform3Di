@@ -151,7 +151,7 @@ class AccountController extends Controller
         return view('frontend.account.dashboard', [
             'user' => $request->user(),
             // Quote requests sent with the same email, so customers can follow them here.
-            'enquiries' => Enquiry::query()->with('product')->where('email', $request->user()->email)->latest()->get(),
+            'enquiries' => Enquiry::query()->with(['product', 'replies'])->where('email', $request->user()->email)->latest()->get(),
             'notifications' => $request->user()->notifications()->latest()->take(50)->get(),
             'orders' => $request->user()->orders()->with('items')->get(),
             'suggestions' => $products->take(3),

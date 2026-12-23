@@ -61,6 +61,13 @@ class Notify
         self::customer($user, "Quote request: {$enquiry->customer_status}", "Your {$enquiry->subject} request is now “{$enquiry->customer_status}”.".($enquiry->status === 'quoted' ? ' Please check your email or WhatsApp for the quotation.' : ''), route('account').'#quotes', 'file-text');
     }
 
+    /** The studio replied to a quote request (the reply itself goes by email). */
+    public static function enquiryReplied(Enquiry $enquiry): void
+    {
+        $user = User::query()->where('email', $enquiry->email)->where('is_admin', false)->first();
+        self::customer($user, "New reply about your {$enquiry->subject} request", 'We’ve emailed you a reply. You can also see it in My quotes.', route('account').'#quotes', 'mail');
+    }
+
     public static function cancellationReceived(Order $order): void
     {
         self::customer($order->user, "Cancellation requested — {$order->number}", 'We’ve received your cancellation request and will confirm it shortly.', route('account.orders.show', $order), 'clock');
