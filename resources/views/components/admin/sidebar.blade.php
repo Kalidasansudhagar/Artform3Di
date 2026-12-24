@@ -42,7 +42,7 @@
         <button type="button" class="icon-btn -mr-2 lg:hidden" @click="sidebar = false" aria-label="Close navigation"><x-icon name="x" /></button>
     </div>
 
-    <nav class="flex-1 overflow-y-auto px-4 pt-4 pb-6 [scrollbar-width:thin]">
+    <nav class="flex-1 overflow-y-auto px-4 pt-4 pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         @foreach ($groups as $group => $items)
             <p class="mono mt-6 mb-2 px-3 text-[10px] text-bone/35 first:mt-0">{{ $group }}</p>
             <ul class="space-y-0.5">
