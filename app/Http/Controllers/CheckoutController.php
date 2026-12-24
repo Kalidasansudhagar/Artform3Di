@@ -50,6 +50,7 @@ class CheckoutController extends Controller
             'shipping' => Shipping::fee($subtotal),
             'methods' => self::paymentMethods(),
             'address' => $user->address ?? $lastOrder?->shipping_address ?? ['full_name' => $user->name, 'phone' => $user->phone],
+            'savedAddresses' => $user->savedAddresses(),
         ]);
     }
 
@@ -101,7 +102,10 @@ class CheckoutController extends Controller
         });
 
         // Remember the address for next time.
-        $user->update(['address' => $address, 'phone' => $user->phone ?: $address['phone']]);
+        $user->rememberAddress($address);
+        if (! $user->phone) {
+            $user->update(['phone' => $address['phone']]);
+        }
         Cart::clear();
 
         if ($order->payment_method === 'razorpay') {

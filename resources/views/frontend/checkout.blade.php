@@ -8,6 +8,9 @@
 @php
     $fields = ['full_name', 'phone', 'line1', 'line2', 'city', 'state', 'postcode'];
     $form = collect($fields)->mapWithKeys(fn ($f) => [$f => old($f, $address[$f] ?? '')])->all();
+    // Saved addresses to pick from (default first); the picked one fills the form below.
+    $picks = collect($savedAddresses ?? [])->map(fn ($a) => collect($fields)->mapWithKeys(fn ($f) => [$f => (string) ($a[$f] ?? '')])->all() + ['id' => $a['id'], 'label' => (string) ($a['label'] ?? '')])->values();
+    $pickedId = old('full_name') === null ? ($picks->first()['id'] ?? '') : (string) ($picks->first(fn ($a) => collect($fields)->every(fn ($f) => $a[$f] === (string) old($f, '')))['id'] ?? '');
     $errorList = collect($errors->toArray())->map(fn ($m) => $m[0])->all();
 @endphp
 
@@ -20,13 +23,35 @@
         </div>
 
         <form method="POST" action="{{ route('checkout.store') }}" novalidate class="mt-12 grid gap-12 lg:grid-cols-12 lg:gap-16"
-              x-data="{ form: @js($form), errors: @js($errorList), showPassword: false, payment: @js(old('payment_method', array_key_first($methods))), sending: false }"
+              x-data="{ form: @js($form), errors: @js($errorList), showPassword: false, picked: @js($pickedId), pick(a) { this.picked = a.id; const { id, label, ...fields } = a; this.form = { ...this.form, ...fields }; this.errors = {} }, payment: @js(old('payment_method', array_key_first($methods))), sending: false }"
               @submit="sending = true">
             @csrf
 
             <div class="space-y-14 lg:col-span-7">
                 <fieldset>
                     <legend class="display text-3xl">Delivery address</legend>
+                    @if ($picks->isNotEmpty())
+                        <div class="mt-6 grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Saved addresses">
+                            @foreach ($picks as $i => $pick)
+                                <button type="button" role="radio" :aria-checked="picked === @js($pick['id'])" @click="pick(@js($pick))"
+                                        :class="picked === @js($pick['id']) ? 'border-ink bg-white/70' : 'border-ink/10 hover:border-ink/30'"
+                                        class="flex items-start gap-3 border p-4 text-left text-sm transition">
+                                    <span class="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border border-ink/40">
+                                        <span x-show="picked === @js($pick['id'])" class="size-2 rounded-full bg-ink"></span>
+                                    </span>
+                                    <span class="min-w-0">
+                                        <span class="block font-semibold">{{ $pick['label'] !== '' ? $pick['label'] : $pick['full_name'] }}@if ($i === 0) <span class="ml-1 text-xs font-normal text-smoke">(default)</span>@endif</span>
+                                        <span class="mt-1 block text-ink/60">{{ $pick['line1'] }}, {{ $pick['city'] }} {{ $pick['postcode'] }}</span>
+                                    </span>
+                                </button>
+                            @endforeach
+                            <button type="button" @click="picked = 'new'; form = { ...form, line1: '', line2: '', city: '', state: '', postcode: '' }; $nextTick(() => document.getElementById('line1')?.focus())"
+                                    :class="picked === 'new' ? 'border-ink bg-white/70' : 'border-dashed border-ink/20 hover:border-ink/40'"
+                                    class="flex items-center gap-3 border p-4 text-left text-sm font-medium text-ink/70 transition">
+                                <x-icon name="plus" /> Deliver to a new address
+                            </button>
+                        </div>
+                    @endif
                     <div class="mt-8 grid gap-x-10 gap-y-8 sm:grid-cols-2">
                         <x-form-field name="full_name" label="Full name" autocomplete="name" />
                         <x-form-field name="phone" label="Phone" type="tel" autocomplete="tel" />
@@ -36,7 +61,7 @@
                         <x-form-field name="state" label="State" autocomplete="address-level1" />
                         <x-form-field name="postcode" label="PIN code" autocomplete="postal-code" />
                     </div>
-                    <p class="mt-6 text-xs text-smoke">Order updates go to {{ auth()->user()->email }}. This address is saved to your account for next time.</p>
+                    <p class="mt-6 text-xs text-smoke">Order updates go to {{ auth()->user()->email }}. New addresses are saved to your account for next time.</p>
                 </fieldset>
 
                 <fieldset>

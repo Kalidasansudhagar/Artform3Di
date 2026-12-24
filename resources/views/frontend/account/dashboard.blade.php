@@ -13,8 +13,12 @@
         default => null,
     };
     $fieldErrors = fn (string $bag) => collect($errors->getBag($bag)->toArray())->map(fn ($m) => $m[0])->all();
-    $addressForm = collect(['full_name', 'phone', 'line1', 'line2', 'city', 'state', 'postcode'])
-        ->mapWithKeys(fn ($f) => [$f => old($f, $address[$f] ?? match ($f) { 'full_name' => $user->name, 'phone' => $user->phone, default => '' })]);
+    $savedAddresses = $user->savedAddresses();
+    $blankAddress = ['label' => '', 'full_name' => $user->name, 'phone' => (string) $user->phone, 'line1' => '', 'line2' => '', 'city' => '', 'state' => '', 'postcode' => ''];
+    // After a failed save, reopen the form with what was typed.
+    $addressForm = $errors->hasBag('address')
+        ? collect($blankAddress)->map(fn ($v, $f) => old($f, $v))->all()
+        : $blankAddress;
     $tabs = [
         'overview' => ['Overview', 'layout-dashboard'],
         'notifications' => ['Notifications', 'bell'],
@@ -93,7 +97,7 @@
                         </div>
                     @endif
                     <div class="grid grid-cols-2 gap-px border border-ink/10 bg-ink/10 sm:grid-cols-4">
-                        @foreach ([['Orders', (string) $orders->count(), 'package', 'orders'], ['My quotes', (string) $enquiries->count(), 'file-text', 'quotes'], ['Saved pieces', null, 'heart', 'wishlist'], ['Addresses', $address ? '1' : '0', 'map-pin', 'addresses']] as [$label, $value, $icon, $target])
+                        @foreach ([['Orders', (string) $orders->count(), 'package', 'orders'], ['My quotes', (string) $enquiries->count(), 'file-text', 'quotes'], ['Saved pieces', null, 'heart', 'wishlist'], ['Addresses', (string) count($user->savedAddresses()), 'map-pin', 'addresses']] as [$label, $value, $icon, $target])
                             <button type="button" @click="open('{{ $target }}')" class="group bg-paper p-4 text-left transition hover:bg-bone sm:p-7">
                                 <x-icon :name="$icon" class="text-lg text-brass sm:text-xl" />
                                 <p class="display mt-3 text-4xl tabular-nums sm:mt-6 sm:text-5xl" @if (! $value) x-text="$store.ui.wishlist.length" @endif>{{ $value ?? '0' }}</p>
@@ -311,36 +315,85 @@
                     </div>
                 </div>
 
-                {{-- Addresses --}}
-                <div x-cloak x-show="tab === 'addresses'" role="tabpanel" x-data="{ adding: @js($errors->hasBag('address')) }">
+                {{-- Addresses (several; the first is the default used at checkout) --}}
+                <div x-cloak x-show="tab === 'addresses'" role="tabpanel"
+                     x-data="{
+                        adding: @js($errors->hasBag('address')),
+                        editId: @js($errors->hasBag('address') ? (string) old('address_id', '') : ''),
+                        blank: @js($blankAddress),
+                        form: @js($addressForm),
+                        errors: @js($fieldErrors('address')),
+                        showPassword: false,
+                        openForm(a = {}) { this.editId = a.id ?? ''; this.form = { ...this.blank, ...a }; this.errors = {}; this.adding = true; this.$nextTick(() => this.$refs.addrForm.scrollIntoView({ behavior: 'smooth', block: 'start' })) },
+                     }">
                     <div class="flex items-end justify-between gap-6">
-                        <h2 class="display text-4xl">Addresses</h2>
-                        <x-button variant="outline-dark" size="sm" icon="plus" x-show="!adding" @click="adding = true">{{ $address ? 'Edit address' : 'Add address' }}</x-button>
+                        <div>
+                            <h2 class="display text-4xl">Addresses</h2>
+                            @if ($savedAddresses)
+                                <p class="mt-2 text-sm text-ink/60">{{ count($savedAddresses) }} of {{ \App\Models\User::MAX_ADDRESSES }} saved · the default is filled in at checkout.</p>
+                            @endif
+                        </div>
+                        @if (count($savedAddresses) < \App\Models\User::MAX_ADDRESSES)
+                            <x-button variant="outline-dark" size="sm" icon="plus" x-show="!adding" @click="openForm()">Add address</x-button>
+                        @endif
                     </div>
 
-                    @if ($address)
-                        <div x-show="!adding" class="mt-8 border border-ink/10 p-6 sm:p-10">
-                            <p class="mono text-smoke">Delivery address</p>
-                            <p class="mt-4 font-semibold">{{ $address['full_name'] ?? $user->name }}</p>
-                            <p class="mt-2 text-sm leading-relaxed text-ink/70">
-                                {{ $address['line1'] ?? '' }}@if (! empty($address['line2']))<br>{{ $address['line2'] }}@endif<br>
-                                {{ $address['city'] ?? '' }}, {{ $address['state'] ?? '' }} {{ $address['postcode'] ?? '' }}<br>
-                                {{ $address['phone'] ?? '' }}
-                            </p>
-                        </div>
+                    @if ($savedAddresses)
+                        <ul x-show="!adding" class="mt-8 grid gap-4 md:grid-cols-2">
+                            @foreach ($savedAddresses as $i => $saved)
+                                <li @class(['flex flex-col border p-6 sm:p-8', 'border-ink bg-white/60' => $i === 0, 'border-ink/10' => $i !== 0])>
+                                    <div class="flex min-h-6 items-center justify-between gap-3">
+                                        <p class="mono text-smoke">{{ ($saved['label'] ?? '') !== '' ? $saved['label'] : 'Address '.($i + 1) }}</p>
+                                        @if ($i === 0)
+                                            <span class="rounded-full bg-ink px-2.5 py-1 text-[10px] font-semibold tracking-[0.14em] text-paper uppercase">Default</span>
+                                        @endif
+                                    </div>
+                                    <p class="mt-4 font-semibold">{{ $saved['full_name'] ?? $user->name }}</p>
+                                    <p class="mt-2 flex-1 text-sm leading-relaxed text-ink/70">
+                                        {{ $saved['line1'] ?? '' }}@if (! empty($saved['line2']))<br>{{ $saved['line2'] }}@endif<br>
+                                        {{ $saved['city'] ?? '' }}, {{ $saved['state'] ?? '' }} {{ $saved['postcode'] ?? '' }}<br>
+                                        {{ $saved['phone'] ?? '' }}
+                                    </p>
+                                    <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-ink/10 pt-4 text-xs font-semibold tracking-[0.14em] uppercase">
+                                        <button type="button" class="link-line" @click="openForm(@js($saved))">Edit</button>
+                                        @if ($i !== 0)
+                                            <form method="POST" action="{{ route('account.addresses.default', $saved['id']) }}">
+                                                @csrf
+                                                <button type="submit" class="link-line">Set as default</button>
+                                            </form>
+                                        @endif
+                                        <form method="POST" action="{{ route('account.addresses.delete', $saved['id']) }}" class="ml-auto"
+                                              @submit="if (! confirm('Delete this address?')) $event.preventDefault()">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="link-line text-[#a5503f]">Delete</button>
+                                        </form>
+                                    </div>
+                                </li>
+                            @endforeach
+                            @if (count($savedAddresses) < \App\Models\User::MAX_ADDRESSES)
+                                <li>
+                                    <button type="button" @click="openForm()"
+                                            class="flex h-full min-h-48 w-full flex-col items-center justify-center gap-3 border border-dashed border-ink/20 p-6 text-sm font-medium text-ink/60 transition hover:border-ink/40 hover:text-ink">
+                                        <x-icon name="plus" class="text-xl" /> Add another address
+                                    </button>
+                                </li>
+                            @endif
+                        </ul>
                     @else
                         <div x-show="!adding" class="mt-8 flex flex-col items-center border border-dashed border-ink/15 px-6 py-20 text-center">
                             <x-icon name="map-pin" class="text-3xl text-brass" />
                             <p class="display mt-6 text-3xl">No saved addresses</p>
-                            <p class="mt-3 max-w-sm text-sm leading-relaxed text-ink/60">Save a delivery address to make checkout quicker.</p>
+                            <p class="mt-3 max-w-sm text-sm leading-relaxed text-ink/60">Save your home, office or a gift address to make checkout quicker.</p>
                         </div>
                     @endif
 
-                    <form x-cloak x-show="adding" x-collapse method="POST" action="{{ route('account.address') }}"
-                          x-data="{ form: @js($addressForm), errors: @js($fieldErrors('address')), showPassword: false }"
-                          class="mt-8 grid gap-x-10 gap-y-8 border border-ink/10 p-6 sm:grid-cols-2 sm:p-10" novalidate>
+                    <form x-ref="addrForm" x-cloak x-show="adding" x-collapse method="POST" action="{{ route('account.addresses.save') }}"
+                          class="mt-8 grid scroll-mt-32 gap-x-10 gap-y-8 border border-ink/10 p-6 sm:grid-cols-2 sm:p-10" novalidate>
                         @csrf
-                        @method('PUT')
+                        <input type="hidden" name="address_id" :value="editId">
+                        <p class="display text-2xl sm:col-span-2" x-text="editId ? 'Edit address' : 'New address'"></p>
+                        <x-form-field name="label" label="Label (optional) — e.g. Home, Office" id-prefix="addr-" class="sm:col-span-2" />
                         <x-form-field name="full_name" label="Full name" autocomplete="name" id-prefix="addr-" />
                         <x-form-field name="phone" label="Phone" type="tel" autocomplete="tel" id-prefix="addr-" />
                         <x-form-field name="line1" label="Address line 1" autocomplete="address-line1" id-prefix="addr-" class="sm:col-span-2" />
@@ -348,6 +401,11 @@
                         <x-form-field name="city" label="City" autocomplete="address-level2" id-prefix="addr-" />
                         <x-form-field name="state" label="State" autocomplete="address-level1" id-prefix="addr-" />
                         <x-form-field name="postcode" label="PIN code" autocomplete="postal-code" id-prefix="addr-" />
+                        @if ($savedAddresses)
+                            <label x-show="!editId" class="flex items-center gap-3 self-end text-sm text-ink/70">
+                                <input type="checkbox" name="make_default" value="1" class="size-4 accent-ink"> Make this my default address
+                            </label>
+                        @endif
                         <div class="flex items-end gap-3 sm:col-span-2">
                             <x-button type="submit" variant="dark" icon="check">Save address</x-button>
                             <button type="button" class="link-line text-xs font-semibold tracking-[0.14em] uppercase" @click="adding = false">Cancel</button>

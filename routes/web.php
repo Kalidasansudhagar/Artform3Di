@@ -58,6 +58,9 @@ Route::controller(AccountController::class)->group(function () {
         Route::post('/account/notifications/read', 'readNotifications')->name('account.notifications.read');
         Route::put('/account', 'updateDetails')->name('account.update');
         Route::put('/account/address', 'updateAddress')->name('account.address');
+        Route::post('/account/addresses', 'saveAddress')->middleware('throttle:30,1')->name('account.addresses.save');
+        Route::post('/account/addresses/{id}/default', 'defaultAddress')->where('id', '[a-z0-9]+')->name('account.addresses.default');
+        Route::delete('/account/addresses/{id}', 'deleteAddress')->where('id', '[a-z0-9]+')->name('account.addresses.delete');
         Route::put('/account/password', 'updatePassword')->name('account.password');
     });
 });

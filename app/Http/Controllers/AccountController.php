@@ -220,11 +220,65 @@ class AccountController extends Controller
         return redirect(route('account').'#details')->with('notice', 'Your details have been saved.');
     }
 
+    /** Add a new address, or edit one (address_id). The first address becomes the default. */
+    public function saveAddress(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        $address = self::validateAddress($request, 'address');
+        $id = $request->string('address_id')->toString();
+        $list = $user->savedAddresses();
+
+        if ($id !== '') {
+            $index = collect($list)->search(fn ($a) => $a['id'] === $id);
+            abort_if($index === false, 404);
+            $list[$index] = ['id' => $id] + $address;
+            $message = 'Address updated.';
+        } else {
+            if (count($list) >= User::MAX_ADDRESSES) {
+                return redirect(route('account').'#addresses')->with('notice', 'You can save up to '.User::MAX_ADDRESSES.' addresses. Delete one to add another.');
+            }
+            $entry = ['id' => Str::lower(Str::random(10))] + $address;
+            $list = $request->boolean('make_default') || $list === [] ? array_merge([$entry], $list) : array_merge($list, [$entry]);
+            $message = 'Address added.';
+        }
+
+        $user->storeAddresses($list);
+
+        return redirect(route('account').'#addresses')->with('notice', $message);
+    }
+
+    /** Older form: replaces the default address. */
     public function updateAddress(Request $request): RedirectResponse
     {
-        $request->user()->update(['address' => self::validateAddress($request, 'address')]);
+        $user = $request->user();
+        $address = self::validateAddress($request, 'address');
+        $list = $user->savedAddresses();
+        $list[0] = ['id' => $list[0]['id'] ?? Str::lower(Str::random(10))] + $address;
+        $user->storeAddresses($list);
 
         return redirect(route('account').'#addresses')->with('notice', 'Your delivery address has been saved.');
+    }
+
+    public function defaultAddress(Request $request, string $id): RedirectResponse
+    {
+        $list = $request->user()->savedAddresses();
+        $index = collect($list)->search(fn ($a) => $a['id'] === $id);
+        abort_if($index === false, 404);
+        $entry = $list[$index];
+        unset($list[$index]);
+        $request->user()->storeAddresses(array_merge([$entry], array_values($list)));
+
+        return redirect(route('account').'#addresses')->with('notice', 'Default address changed.');
+    }
+
+    public function deleteAddress(Request $request, string $id): RedirectResponse
+    {
+        $list = $request->user()->savedAddresses();
+        $remaining = array_values(array_filter($list, fn ($a) => $a['id'] !== $id));
+        abort_if(count($remaining) === count($list), 404);
+        $request->user()->storeAddresses($remaining);
+
+        return redirect(route('account').'#addresses')->with('notice', 'Address deleted.');
     }
 
     public function updatePassword(Request $request): RedirectResponse
@@ -243,6 +297,7 @@ class AccountController extends Controller
     public static function validateAddress(Request $request, string $bag = 'default'): array
     {
         return $request->validateWithBag($bag, [
+            'label' => ['nullable', 'string', 'max:40'],
             'full_name' => ['required', 'string', 'max:120'],
             'phone' => ['required', 'string', 'max:30', 'regex:/^[+\d\s()-]{7,}$/'],
             'line1' => ['required', 'string', 'max:190'],
