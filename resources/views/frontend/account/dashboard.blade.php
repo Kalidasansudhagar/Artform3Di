@@ -400,7 +400,7 @@
                         <x-form-field name="line1" label="Address line 1" autocomplete="address-line1" id-prefix="addr-" class="sm:col-span-2" />
                         <x-form-field name="line2" label="Address line 2 (optional)" autocomplete="address-line2" id-prefix="addr-" class="sm:col-span-2" />
                         <x-form-field name="city" label="City" autocomplete="address-level2" id-prefix="addr-" />
-                        <x-form-field name="state" label="State" autocomplete="address-level1" id-prefix="addr-" />
+                        <x-form-field name="state" label="State" autocomplete="address-level1" id-prefix="addr-" :options="\App\Support\IndianStates::ALL" />
                         <x-form-field name="postcode" label="PIN code" autocomplete="postal-code" id-prefix="addr-" />
                         @if ($savedAddresses)
                             <label x-show="!editId" class="flex items-center gap-3 self-end text-sm text-ink/70">

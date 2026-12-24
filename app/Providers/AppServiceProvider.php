@@ -15,7 +15,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // One shipping calculator per request, so the active rules are loaded once.
+        $this->app->scoped(\App\Support\Shipping\ShippingService::class);
     }
 
     /**

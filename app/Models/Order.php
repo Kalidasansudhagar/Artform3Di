@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['user_id', 'status', 'payment_method', 'payment_status', 'subtotal', 'shipping', 'total', 'customer_name', 'customer_email', 'customer_phone', 'shipping_address', 'notes', 'admin_notes', 'razorpay_order_id', 'razorpay_payment_id', 'refund_id', 'paid_at', 'cancellation_reason', 'cancel_requested_at'])]
+#[Fillable(['user_id', 'status', 'payment_method', 'payment_status', 'subtotal', 'shipping', 'shipping_rule_id', 'shipping_rule_name', 'shipping_region', 'shipping_pincode', 'shipping_match_reason', 'total', 'customer_name', 'customer_email', 'customer_phone', 'shipping_address', 'notes', 'admin_notes', 'razorpay_order_id', 'razorpay_payment_id', 'refund_id', 'paid_at', 'cancellation_reason', 'cancel_requested_at'])]
 class Order extends Model
 {
     /** Status => [label, badge tone]. Tones map to the admin status-badge component. */

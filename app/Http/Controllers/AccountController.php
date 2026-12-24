@@ -296,6 +296,15 @@ class AccountController extends Controller
     /** Delivery address rules, shared with checkout. */
     public static function validateAddress(Request $request, string $bag = 'default'): array
     {
+        // "tamil nadu" → "Tamil Nadu", so state shipping rules match exactly.
+        if ($state = \App\Support\IndianStates::canonical($request->input('state'))) {
+            $request->merge(['state' => $state]);
+        }
+        // "600 042" → "600042".
+        if (is_string($request->input('postcode'))) {
+            $request->merge(['postcode' => preg_replace('/\s+/', '', $request->input('postcode'))]);
+        }
+
         return $request->validateWithBag($bag, [
             'label' => ['nullable', 'string', 'max:40'],
             'full_name' => ['required', 'string', 'max:120'],
@@ -303,11 +312,12 @@ class AccountController extends Controller
             'line1' => ['required', 'string', 'max:190'],
             'line2' => ['nullable', 'string', 'max:190'],
             'city' => ['required', 'string', 'max:80'],
-            'state' => ['required', 'string', 'max:80'],
-            'postcode' => ['required', 'regex:/^\d{6}$/'],
+            'state' => ['required', 'string', Rule::in(\App\Support\IndianStates::ALL)],
+            'postcode' => ['required', 'regex:/^[1-9]\d{5}$/'],
         ], [
             'phone.regex' => 'Please enter a valid phone number.',
             'postcode.regex' => 'Please enter a 6-digit PIN code.',
+            'state.in' => 'Please choose your state from the list.',
         ]);
     }
 

@@ -171,7 +171,7 @@ class ClientBriefTest extends TestCase
 
     public function test_shipping_fee_and_free_shipping_threshold(): void
     {
-        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['shop_shipping_fee' => 150, 'shop_free_shipping_above' => 5000, 'shop_cod_enabled' => 1, 'shop_delivery_estimate' => 'Dispatched in 5–7 working days'])->assertSessionHasNoErrors();
+        $this->actingAs($this->admin(), 'admin')->put('/admin/settings', ['shop_shipping_fee' => 150, 'shop_free_shipping_above' => 5000, 'shop_cod_enabled' => 1, 'shop_free_shipping_on' => 1, 'shop_delivery_estimate' => 'Dispatched in 5–7 working days'])->assertSessionHasNoErrors();
         $this->product();
         $customer = User::factory()->create();
         Mail::fake();

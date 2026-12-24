@@ -17,6 +17,7 @@
             ['Orders', 'package', 'admin.orders.index', 'admin.orders.*', $pendingOrders ?: null],
             ['Payments', 'credit-card', 'admin.payments.index', 'admin.payments.*', null],
             ...($paymentLinks ? [['Payment links', 'send', 'admin.payment-links.index', 'admin.payment-links.*', $openLinks ?: null]] : []),
+            ['Shipping rules', 'truck', 'admin.shipping-rules.index', 'admin.shipping-rules.*', null],
             ['Categories', 'layers', 'admin.categories.index', 'admin.categories.*', null],
             ['Products', 'box', 'admin.products.index', 'admin.products.*', null],
         ],

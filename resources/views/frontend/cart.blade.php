@@ -66,11 +66,12 @@
                         <h2 class="display text-3xl">Summary</h2>
                         <dl class="mt-6 divide-y divide-ink/10 border-y border-ink/10 text-sm">
                             <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Subtotal</dt><dd class="tabular-nums">{{ \App\Models\Order::money($subtotal) }}</dd></div>
-                            <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Shipping</dt><dd class="text-right">{{ $shipping ? \App\Models\Order::money($shipping) : 'Free' }}</dd></div>
+                            @php $byAddress = \App\Support\Shipping::usesRules(); @endphp
+                            <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Shipping</dt><dd class="text-right">{{ $byAddress ? 'Calculated at checkout' : ($shipping ? \App\Models\Order::money($shipping) : 'Free') }}</dd></div>
                         </dl>
                         <div class="mt-5 flex items-baseline justify-between gap-6">
-                            <p class="font-semibold">Total</p>
-                            <p class="display text-3xl tabular-nums">{{ \App\Models\Order::money($subtotal + $shipping) }}</p>
+                            <p class="font-semibold">{{ $byAddress ? 'Subtotal' : 'Total' }}</p>
+                            <p class="display text-3xl tabular-nums">{{ \App\Models\Order::money($subtotal + ($byAddress ? 0 : $shipping)) }}</p>
                         </div>
                         @if ($note = \App\Support\Shipping::freeAboveNote())<p class="mt-3 text-xs text-ink/60">{{ $note }}</p>@endif
                         @if ($estimate = \App\Support\Shipping::estimate())<p class="mt-2 flex items-center gap-2 text-xs text-ink/60"><x-icon name="truck" /> {{ $estimate }}</p>@endif

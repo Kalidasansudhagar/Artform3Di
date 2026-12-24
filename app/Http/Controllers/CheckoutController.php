@@ -7,6 +7,9 @@ use App\Support\Cart;
 use App\Support\Notify;
 use App\Support\Razorpay;
 use App\Support\Shipping;
+use App\Support\Shipping\ShippingDestination;
+use App\Support\Shipping\ShippingService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -44,14 +47,30 @@ class CheckoutController extends Controller
         $lastOrder = $user->orders()->first();
         $subtotal = Cart::subtotal($items);
 
+        $address = $user->address ?? $lastOrder?->shipping_address ?? ['full_name' => $user->name, 'phone' => $user->phone];
+
         return view('frontend.checkout', [
             'items' => $items,
             'subtotal' => $subtotal,
-            'shipping' => Shipping::fee($subtotal),
+            'shippingQuote' => Shipping::quote($subtotal, $address)->toArray(),
             'methods' => self::paymentMethods(),
-            'address' => $user->address ?? $lastOrder?->shipping_address ?? ['full_name' => $user->name, 'phone' => $user->phone],
+            'address' => $address,
             'savedAddresses' => $user->savedAddresses(),
         ]);
+    }
+
+    /** Live shipping price for the address typed at checkout (same calculation as placing the order). */
+    public function quote(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'postcode' => ['nullable', 'string', 'max:10'],
+            'city' => ['nullable', 'string', 'max:80'],
+            'state' => ['nullable', 'string', 'max:80'],
+        ]);
+        $subtotal = Cart::subtotal(Cart::items());
+        $quote = app(ShippingService::class)->quote($subtotal, ShippingDestination::fromArray($data));
+
+        return response()->json($quote->toArray() + ['subtotal' => $subtotal, 'total' => $subtotal + $quote->amount()]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -69,16 +88,19 @@ class CheckoutController extends Controller
 
         $user = $request->user();
         $subtotal = Cart::subtotal($items);
-        $shipping = Shipping::fee($subtotal);
+        // Priced again on the server from the address (never from the browser), and saved on the order.
+        $destination = ShippingDestination::fromArray($address);
+        $quote = app(ShippingService::class)->quote($subtotal, $destination);
+        $shipping = $quote->amount();
 
-        $order = DB::transaction(function () use ($user, $items, $address, $data, $subtotal, $shipping) {
+        $order = DB::transaction(function () use ($user, $items, $address, $data, $subtotal, $shipping, $quote, $destination) {
             $order = Order::query()->create([
                 'user_id' => $user->id,
                 'status' => 'pending',
                 'payment_method' => $data['payment_method'],
                 'payment_status' => 'unpaid',
                 'subtotal' => $subtotal,
-                'shipping' => $shipping,
+                ...$quote->toOrderAttributes($destination),
                 'total' => $subtotal + $shipping,
                 'customer_name' => $address['full_name'],
                 'customer_email' => $user->email,

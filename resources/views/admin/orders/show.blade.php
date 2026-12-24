@@ -67,7 +67,10 @@
                     </tbody>
                     <tfoot class="border-t border-ink/10">
                         <tr><td colspan="3" class="pt-3 text-right text-smoke">Subtotal</td><td class="pt-3 text-right tabular-nums">{{ \App\Models\Order::money($order->subtotal) }}</td></tr>
-                        <tr><td colspan="3" class="text-right text-smoke">Shipping</td><td class="text-right tabular-nums">{{ $order->shipping ? \App\Models\Order::money($order->shipping) : 'Free' }}</td></tr>
+                        <tr><td colspan="3" class="text-right text-smoke">Shipping @if ($order->shipping_region)<span class="text-ink/50">· {{ $order->shipping_region }}</span>@endif</td><td class="text-right tabular-nums">{{ $order->shipping ? \App\Models\Order::money($order->shipping) : 'Free' }}</td></tr>
+                        @if ($order->shipping_match_reason)
+                            <tr><td colspan="4" class="text-right text-xs text-smoke">Priced by {{ $order->shipping_rule_name ?? 'the default fee' }}@if ($order->shipping_rule_name && ! $order->shipping_rule_id) (rule since deleted)@endif — {{ $order->shipping_match_reason }}</td></tr>
+                        @endif
                         <tr><td colspan="3" class="py-3 text-right text-smoke">Total</td><td class="py-3 text-right text-lg font-semibold tabular-nums">{{ \App\Models\Order::money($order->total) }}</td></tr>
                     </tfoot>
                 </table>

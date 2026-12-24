@@ -58,7 +58,7 @@
                         <div class="flex justify-between gap-6"><dt class="text-ink/60">Status</dt><dd class="mono text-brass">{{ $order->status_label }}</dd></div>
                         <div class="flex justify-between gap-6"><dt class="text-ink/60">Payment</dt><dd class="text-right">{{ $order->payment_label }}<br><span class="text-ink/60">{{ $order->payment_status_label }}</span></dd></div>
                         <div class="flex justify-between gap-6"><dt class="text-ink/60">Subtotal</dt><dd class="tabular-nums">{{ \App\Models\Order::money($order->subtotal) }}</dd></div>
-                        <div class="flex justify-between gap-6"><dt class="text-ink/60">Shipping</dt><dd class="tabular-nums">{{ $order->shipping ? \App\Models\Order::money($order->shipping) : 'Free' }}</dd></div>
+                        <div class="flex justify-between gap-6"><dt class="text-ink/60">Shipping @if ($order->shipping_region && $order->shipping_region !== 'Standard')<span class="text-ink/45">· {{ $order->shipping_region }}</span>@endif</dt><dd class="tabular-nums">{{ $order->shipping ? \App\Models\Order::money($order->shipping) : 'Free' }}</dd></div>
                         <div class="flex justify-between gap-6 border-t border-ink/10 pt-4"><dt class="font-semibold">Total</dt><dd class="display text-2xl tabular-nums">{{ \App\Models\Order::money($order->total) }}</dd></div>
                     </dl>
                 </div>

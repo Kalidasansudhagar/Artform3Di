@@ -51,6 +51,7 @@ return [
     'shop' => [
         'shipping_fee' => 0,
         'free_shipping_above' => null,
+        'free_shipping_on' => '1',
         'delivery_estimate' => null,
         'cod_enabled' => '1',
     ],

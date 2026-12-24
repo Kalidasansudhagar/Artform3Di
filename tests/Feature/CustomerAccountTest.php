@@ -185,7 +185,7 @@ class CustomerAccountTest extends TestCase
         \App\Models\Product::query()->create(['name' => 'Lamp', 'slug' => 'lamp', 'category' => 'home-desk-decor', 'price' => 500, 'purchase_type' => 'buy', 'images' => [], 'is_active' => true]);
         $customer = User::factory()->create();
         $this->actingAs($customer)->postJson('/cart', ['slug' => 'lamp']);
-        $this->post('/checkout', ['full_name' => 'Priya', 'phone' => '98765 43210', 'line1' => '12 Road', 'city' => 'Chennai', 'state' => 'TN', 'postcode' => '600119', 'payment_method' => 'cod']);
+        $this->post('/checkout', ['full_name' => 'Priya', 'phone' => '98765 43210', 'line1' => '12 Road', 'city' => 'Chennai', 'state' => 'Tamil Nadu', 'postcode' => '600119', 'payment_method' => 'cod']);
         $order = Order::query()->sole();
         $this->post(route('account.orders.cancel', $order));
 

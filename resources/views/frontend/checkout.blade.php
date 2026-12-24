@@ -23,7 +23,20 @@
         </div>
 
         <form method="POST" action="{{ route('checkout.store') }}" novalidate class="mt-12 grid gap-12 lg:grid-cols-12 lg:gap-16"
-              x-data="{ form: @js($form), errors: @js($errorList), showPassword: false, picked: @js($pickedId), pick(a) { this.picked = a.id; const { id, label, ...fields } = a; this.form = { ...this.form, ...fields }; this.errors = {} }, payment: @js(old('payment_method', array_key_first($methods))), sending: false }"
+              x-data="{ form: @js($form), errors: @js($errorList), showPassword: false, picked: @js($pickedId), pick(a) { this.picked = a.id; const { id, label, ...fields } = a; this.form = { ...this.form, ...fields }; this.errors = {} }, payment: @js(old('payment_method', array_key_first($methods))), sending: false,
+                shipping: @js($shippingQuote), subtotal: @js($subtotal), quoting: false, quoteTimer: null,
+                money(v) { return '₹' + new Intl.NumberFormat('en-IN').format(v) },
+                requote() {
+                    clearTimeout(this.quoteTimer);
+                    this.quoteTimer = setTimeout(async () => {
+                        this.quoting = true;
+                        try {
+                            const res = await fetch(@js(route('checkout.quote')), { method: 'POST', headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content }, body: JSON.stringify({ postcode: this.form.postcode, city: this.form.city, state: this.form.state }) });
+                            if (res.ok) { const q = await res.json(); this.shipping = q; this.subtotal = q.subtotal }
+                        } catch (e) {} finally { this.quoting = false }
+                    }, 350);
+                } }"
+              x-init="$watch(() => [form.postcode, form.city, form.state].join('|'), () => requote())"
               @submit="sending = true">
             @csrf
 
@@ -58,7 +71,7 @@
                         <x-form-field name="line1" label="Address line 1" autocomplete="address-line1" class="sm:col-span-2" />
                         <x-form-field name="line2" label="Address line 2 (optional)" autocomplete="address-line2" class="sm:col-span-2" />
                         <x-form-field name="city" label="City" autocomplete="address-level2" />
-                        <x-form-field name="state" label="State" autocomplete="address-level1" />
+                        <x-form-field name="state" label="State" autocomplete="address-level1" :options="\App\Support\IndianStates::ALL" />
                         <x-form-field name="postcode" label="PIN code" autocomplete="postal-code" />
                     </div>
                     <p class="mt-6 text-xs text-smoke">Order updates go to {{ auth()->user()->email }}. New addresses are saved to your account for next time.</p>
@@ -106,11 +119,14 @@
                     </ul>
                     <dl class="mt-2 text-sm">
                         <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Subtotal</dt><dd class="tabular-nums">{{ \App\Models\Order::money($subtotal) }}</dd></div>
-                        <div class="flex justify-between gap-6 py-3"><dt class="text-ink/60">Shipping</dt><dd class="text-right">{{ $shipping ? \App\Models\Order::money($shipping) : 'Free' }}</dd></div>
+                        <div class="flex justify-between gap-6 py-3" aria-live="polite">
+                            <dt class="text-ink/60">Shipping<span x-show="shipping.region && shipping.region !== 'Standard'" x-text="' · ' + shipping.region" class="text-ink/45"></span></dt>
+                            <dd class="text-right transition-opacity" :class="quoting && 'opacity-40'" x-text="shipping.label">{{ $shippingQuote['label'] }}</dd>
+                        </div>
                     </dl>
                     <div class="mt-3 flex items-baseline justify-between gap-6 border-t border-ink/10 pt-5">
                         <p class="font-semibold">Total</p>
-                        <p class="display text-3xl tabular-nums">{{ \App\Models\Order::money($subtotal + $shipping) }}</p>
+                        <p class="display text-3xl tabular-nums" x-text="money(subtotal + shipping.charge)">{{ \App\Models\Order::money($subtotal + $shippingQuote['charge']) }}</p>
                     </div>
                     @if ($estimate = \App\Support\Shipping::estimate())<p class="mt-3 flex items-center gap-2 text-xs text-ink/60"><x-icon name="truck" /> {{ $estimate }}</p>@endif
                     <p class="mt-6 text-xs leading-relaxed text-ink/55">By placing this order you agree to our <a href="{{ route('policy', 'terms-and-conditions') }}" class="underline">Terms</a>, <a href="{{ route('policy', 'shipping-delivery-policy') }}" class="underline">Shipping</a> and <a href="{{ route('policy', 'cancellation-refund-policy') }}" class="underline">Cancellation &amp; Refund</a> policies.</p>

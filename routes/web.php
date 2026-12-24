@@ -72,6 +72,7 @@ Route::patch('/cart/{line}', [CartController::class, 'update'])->where('line', '
 Route::delete('/cart/{line}', [CartController::class, 'destroy'])->where('line', '[0-9]+-[a-f0-9]{8}')->name('cart.destroy');
 Route::middleware('auth')->group(function () {
     Route::get('/checkout', [CheckoutController::class, 'create'])->name('checkout');
+    Route::post('/checkout/shipping-quote', [CheckoutController::class, 'quote'])->middleware('throttle:60,1')->name('checkout.quote');
     Route::post('/checkout', [CheckoutController::class, 'store'])->middleware('throttle:10,1')->name('checkout.store');
     Route::get('/checkout/pay/{order}', [PaymentController::class, 'pay'])->name('checkout.pay');
     Route::post('/checkout/pay/{order}/verify', [PaymentController::class, 'verify'])->middleware('throttle:20,1')->name('checkout.verify');
@@ -101,6 +102,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::get('enquiries/{enquiry}/files/{index}', [Admin\EnquiryController::class, 'download'])->whereNumber('index')->name('enquiries.download');
         Route::resource('enquiries', Admin\EnquiryController::class)->only(['index', 'show', 'update', 'destroy']);
         Route::resource('categories', Admin\CategoryController::class)->except('show');
+        Route::resource('shipping-rules', Admin\ShippingRuleController::class)->except('show');
+        Route::post('shipping-rules/{shipping_rule}/toggle', [Admin\ShippingRuleController::class, 'toggle'])->name('shipping-rules.toggle');
         Route::resource('products', Admin\ProductController::class)->except('show');
         Route::resource('projects', Admin\ProjectController::class)->except('show');
         Route::get('customers', Admin\CustomerController::class)->name('customers.index');
