@@ -6,7 +6,7 @@
  */
 
 const NS = 'http://www.w3.org/2000/svg';
-const COLORS = { series: '#9a6f24', grid: '#ece7df', muted: '#8a867e', surface: '#ffffff' };
+const COLORS = { series: '#a8895a', grid: '#ece7df', muted: '#8a867e', surface: '#ffffff' };
 const MARGIN = { top: 12, right: 14, bottom: 30, left: 56 };
 
 const compact = new Intl.NumberFormat('en-IN', { notation: 'compact', maximumFractionDigits: 1 });

@@ -26,8 +26,8 @@ class AdminStats
         '12m' => 'Last 12 months',
     ];
 
-    /** Donut / legend colours, in order (brand-friendly, readable on white). */
-    public const PALETTE = ['#c4697f', '#c4a06a', '#7d8b6e', '#6b8fb0', '#2a2723', '#c98a5b', '#9b8bb4', '#5e9e94'];
+    /** Donut / legend colours, in order: the site's brass, ink and warm greys. */
+    public const PALETTE = ['#b59a6d', '#0c0c0d', '#d6c4a0', '#5c5a55', '#8a6d3b', '#c8c3b9', '#2a2a2e', '#8a867e'];
 
     public static function dashboard(): array
     {
@@ -41,18 +41,18 @@ class AdminStats
             'defaultRange' => '30d',
             'sales' => $sales->all(),
             'kpis' => [
-                self::kpi('Total revenue', (int) $paid()->sum('total'), 'currency', 'indian-rupee', '#c4697f', fn ($from, $to) => (int) $paid()->whereBetween('created_at', [$from, $to])->sum('total'), route('admin.payments.index')),
-                self::kpi('Total orders', Order::query()->count(), 'number', 'shopping-cart', '#5e9e94', fn ($from, $to) => Order::query()->whereBetween('created_at', [$from, $to])->count(), route('admin.orders.index')),
-                self::kpi('Total customers', $customers()->count(), 'number', 'users', '#c98a5b', fn ($from, $to) => $customers()->whereBetween('created_at', [$from, $to])->count(), route('admin.customers.index')),
-                self::kpi('Total products', Product::query()->count(), 'number', 'package', '#9b8bb4', fn ($from, $to) => Product::query()->whereBetween('created_at', [$from, $to])->count(), route('admin.products.index')),
+                self::kpi('Total revenue', (int) $paid()->sum('total'), 'currency', 'indian-rupee', '#b59a6d', fn ($from, $to) => (int) $paid()->whereBetween('created_at', [$from, $to])->sum('total'), route('admin.payments.index')),
+                self::kpi('Total orders', Order::query()->count(), 'number', 'shopping-cart', '#b59a6d', fn ($from, $to) => Order::query()->whereBetween('created_at', [$from, $to])->count(), route('admin.orders.index')),
+                self::kpi('Total customers', $customers()->count(), 'number', 'users', '#b59a6d', fn ($from, $to) => $customers()->whereBetween('created_at', [$from, $to])->count(), route('admin.customers.index')),
+                self::kpi('Total products', Product::query()->count(), 'number', 'package', '#b59a6d', fn ($from, $to) => Product::query()->whereBetween('created_at', [$from, $to])->count(), route('admin.products.index')),
             ],
             'statusCards' => [
-                ['label' => 'Pending orders', 'value' => Order::query()->where('status', 'pending')->count(), 'icon' => 'clock', 'color' => '#c98a5b', 'url' => route('admin.orders.index', ['status' => 'pending'])],
-                ['label' => 'In production', 'value' => Order::query()->whereIn('status', ['confirmed', 'printing'])->count(), 'icon' => 'settings', 'color' => '#6b8fb0', 'url' => route('admin.orders.index', ['status' => 'printing'])],
-                ['label' => 'Shipped', 'value' => Order::query()->where('status', 'shipped')->count(), 'icon' => 'truck', 'color' => '#9b8bb4', 'url' => route('admin.orders.index', ['status' => 'shipped'])],
-                ['label' => 'Delivered', 'value' => Order::query()->where('status', 'delivered')->count(), 'icon' => 'circle-check', 'color' => '#5e9e94', 'url' => route('admin.orders.index', ['status' => 'delivered'])],
-                ['label' => 'New enquiries', 'value' => Enquiry::query()->where('status', 'new')->count(), 'icon' => 'inbox', 'color' => '#c4a06a', 'url' => route('admin.enquiries.index', ['status' => 'new'])],
-                ['label' => 'Payment issues', 'value' => Order::query()->where('status', '!=', 'cancelled')->where('payment_method', 'razorpay')->whereIn('payment_status', ['unpaid', 'failed'])->count(), 'icon' => 'triangle-alert', 'color' => '#c4697f', 'url' => route('admin.payments.index')],
+                ['label' => 'Pending orders', 'value' => Order::query()->where('status', 'pending')->count(), 'icon' => 'clock', 'color' => '#b59a6d', 'url' => route('admin.orders.index', ['status' => 'pending'])],
+                ['label' => 'In production', 'value' => Order::query()->whereIn('status', ['confirmed', 'printing'])->count(), 'icon' => 'settings', 'color' => '#b59a6d', 'url' => route('admin.orders.index', ['status' => 'printing'])],
+                ['label' => 'Shipped', 'value' => Order::query()->where('status', 'shipped')->count(), 'icon' => 'truck', 'color' => '#b59a6d', 'url' => route('admin.orders.index', ['status' => 'shipped'])],
+                ['label' => 'Delivered', 'value' => Order::query()->where('status', 'delivered')->count(), 'icon' => 'circle-check', 'color' => '#b59a6d', 'url' => route('admin.orders.index', ['status' => 'delivered'])],
+                ['label' => 'New enquiries', 'value' => Enquiry::query()->where('status', 'new')->count(), 'icon' => 'inbox', 'color' => '#b59a6d', 'url' => route('admin.enquiries.index', ['status' => 'new'])],
+                ['label' => 'Payment issues', 'value' => Order::query()->where('status', '!=', 'cancelled')->where('payment_method', 'razorpay')->whereIn('payment_status', ['unpaid', 'failed'])->count(), 'icon' => 'triangle-alert', 'color' => '#b59a6d', 'url' => route('admin.payments.index')],
             ],
             'categories' => self::donut(
                 Product::query()->selectRaw('category, count(*) as total')->groupBy('category')->orderByDesc('total')->get()
@@ -154,10 +154,10 @@ class AdminStats
     private static function activity(): array
     {
         $items = collect()
-            ->merge(Order::query()->latest()->take(6)->get()->map(fn ($o) => ['icon' => 'shopping-cart', 'color' => '#6b8fb0', 'text' => "New order {$o->number} from {$o->customer_name}", 'at' => $o->created_at, 'url' => route('admin.orders.show', $o)]))
-            ->merge(User::query()->where('is_admin', false)->latest()->take(6)->get()->map(fn ($u) => ['icon' => 'user-plus', 'color' => '#5e9e94', 'text' => "New customer {$u->name} registered", 'at' => $u->created_at, 'url' => route('admin.customers.index', ['q' => $u->email])]))
-            ->merge(Enquiry::query()->latest()->take(6)->get()->map(fn ($e) => ['icon' => 'inbox', 'color' => '#c4a06a', 'text' => "Enquiry from {$e->name} — {$e->subject}", 'at' => $e->created_at, 'url' => route('admin.enquiries.show', $e)]))
-            ->merge(Payment::query()->where('status', 'captured')->latest('id')->take(6)->get()->map(fn ($p) => ['icon' => 'credit-card', 'color' => '#c4697f', 'text' => 'Payment received — ₹'.number_format($p->amount), 'at' => $p->paid_at ?? $p->created_at, 'url' => route('admin.payments.show', $p)]));
+            ->merge(Order::query()->latest()->take(6)->get()->map(fn ($o) => ['icon' => 'shopping-cart', 'color' => '#b59a6d', 'text' => "New order {$o->number} from {$o->customer_name}", 'at' => $o->created_at, 'url' => route('admin.orders.show', $o)]))
+            ->merge(User::query()->where('is_admin', false)->latest()->take(6)->get()->map(fn ($u) => ['icon' => 'user-plus', 'color' => '#b59a6d', 'text' => "New customer {$u->name} registered", 'at' => $u->created_at, 'url' => route('admin.customers.index', ['q' => $u->email])]))
+            ->merge(Enquiry::query()->latest()->take(6)->get()->map(fn ($e) => ['icon' => 'inbox', 'color' => '#b59a6d', 'text' => "Enquiry from {$e->name} — {$e->subject}", 'at' => $e->created_at, 'url' => route('admin.enquiries.show', $e)]))
+            ->merge(Payment::query()->where('status', 'captured')->latest('id')->take(6)->get()->map(fn ($p) => ['icon' => 'credit-card', 'color' => '#b59a6d', 'text' => 'Payment received — ₹'.number_format($p->amount), 'at' => $p->paid_at ?? $p->created_at, 'url' => route('admin.payments.show', $p)]));
 
         return $items->filter(fn ($i) => $i['at'])->sortByDesc('at')->take(6)->values()->all();
     }
