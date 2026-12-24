@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Enquiry;
 use App\Models\Product;
 use App\Support\Notify;
+use App\Support\Recaptcha;
 use App\Support\Services;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -25,6 +26,14 @@ class EnquiryController extends Controller
         // Honeypot: real visitors never see or fill the "website" field.
         if ($request->filled('website')) {
             return response()->json(['ok' => true]);
+        }
+
+        // Google reCAPTCHA v3 (invisible). Checked before anything is saved or emailed.
+        if (! Recaptcha::passes($request->string('recaptcha_token')->toString(), 'enquiry', $request->ip())) {
+            return response()->json([
+                'message' => 'We could not confirm you are a person.',
+                'errors' => ['recaptcha' => ['We could not confirm you are a person. Please try again, or call / WhatsApp us.']],
+            ], 422);
         }
 
         $data = $request->validate([

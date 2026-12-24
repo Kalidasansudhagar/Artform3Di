@@ -16,7 +16,7 @@
     ];
 @endphp
 
-<div x-data="contactForm(@js($defaults))" {{ $attributes }}>
+<div x-data="contactForm(@js($defaults))" @if (\App\Support\Recaptcha::enabled()) data-recaptcha="{{ \App\Support\Recaptcha::siteKey() }}" @endif {{ $attributes }}>
     <div x-show="!submitted">
         <form class="grid gap-x-10 gap-y-9 sm:grid-cols-2" novalidate @submit.prevent="submit">
             @if ($product)
@@ -98,7 +98,12 @@
             <input type="text" name="website" x-model="form.website" tabindex="-1" autocomplete="off" aria-hidden="true" class="hidden">
 
             <div class="flex flex-col gap-6 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
-                <p class="max-w-xs text-xs leading-relaxed text-smoke" x-show="!failed">By sending this form you agree to be contacted about your enquiry. See our <a href="{{ route('policy', 'privacy-policy') }}" class="underline">Privacy Policy</a>.</p>
+                <p class="max-w-xs text-xs leading-relaxed text-smoke" x-show="!failed && !errors.recaptcha">By sending this form you agree to be contacted about your enquiry. See our <a href="{{ route('policy', 'privacy-policy') }}" class="underline">Privacy Policy</a>.
+                    @if (\App\Support\Recaptcha::enabled())
+                        <span class="mt-1.5 block">Protected by reCAPTCHA — Google <a href="https://policies.google.com/privacy" target="_blank" rel="noopener" class="underline">Privacy</a> &amp; <a href="https://policies.google.com/terms" target="_blank" rel="noopener" class="underline">Terms</a> apply.</span>
+                    @endif
+                </p>
+                <p class="max-w-xs text-xs leading-relaxed text-[#a5503f]" x-show="errors.recaptcha && !failed" x-text="errors.recaptcha" x-cloak></p>
                 <p class="max-w-xs text-xs leading-relaxed text-[#a5503f]" x-show="failed" x-cloak>Sorry, your request could not be sent. Please try again{{ $phone ? ', or call / WhatsApp '.$phone : '' }}.</p>
                 <button type="submit" class="btn btn-dark btn-lg" :disabled="sending">
                     <span x-text="sending ? 'Sending…' : 'Request a Quote'">Request a Quote</span>

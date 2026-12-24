@@ -18,6 +18,33 @@ async function postJson(url, data) {
     return { ok: response.ok, status: response.status, body };
 }
 
+// Google reCAPTCHA v3: the script loads once, only on pages with an enquiry form,
+// and a fresh token (valid for 2 minutes) is fetched when the form is sent.
+let recaptchaScript;
+function loadRecaptcha(key) {
+    recaptchaScript ??= new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = `https://www.google.com/recaptcha/api.js?render=${encodeURIComponent(key)}`;
+        script.async = true;
+        script.onload = () => window.grecaptcha.ready(resolve);
+        script.onerror = () => {
+            recaptchaScript = undefined;
+            reject(new Error('reCAPTCHA failed to load'));
+        };
+        document.head.appendChild(script);
+    });
+    return recaptchaScript;
+}
+async function recaptchaToken(key, action) {
+    if (!key) return '';
+    try {
+        await loadRecaptcha(key);
+        return await window.grecaptcha.execute(key, { action });
+    } catch {
+        return ''; // the server then explains it could not confirm the visitor
+    }
+}
+
 const firstErrors = (body) => Object.fromEntries(Object.entries(body.errors ?? {}).map(([key, messages]) => [key, messages[0]]));
 
 function storedWishlist() {
@@ -310,6 +337,14 @@ export default function registerAlpine(Alpine) {
             submitted: false,
             failed: false,
 
+            init() {
+                const key = this.$root.dataset.recaptcha;
+                if (key) {
+                    // Load once the visitor starts on the form, so other pages stay light.
+                    this.$root.addEventListener('focusin', () => loadRecaptcha(key).catch(() => {}), { once: true });
+                }
+            },
+
             validate() {
                 const errors = {};
                 if (!this.form.name.trim()) errors.name = 'Please tell us your name.';
@@ -334,6 +369,7 @@ export default function registerAlpine(Alpine) {
                     const data = new FormData();
                     Object.entries(this.form).forEach(([key, value]) => data.append(key, value ?? ''));
                     this.files.forEach((file) => data.append('files[]', file));
+                    data.append('recaptcha_token', await recaptchaToken(this.$root.dataset.recaptcha, 'enquiry'));
                     const response = await fetch('/enquiries', {
                         method: 'POST',
                         headers: { Accept: 'application/json', 'X-CSRF-TOKEN': csrf() },

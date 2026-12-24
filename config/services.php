@@ -42,6 +42,13 @@ return [
         'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
     ],
 
+    // Google reCAPTCHA v3 on the quote / enquiry forms (google.com/recaptcha/admin → v3 keys).
+    'recaptcha' => [
+        'site_key' => env('RECAPTCHA_SITE_KEY'),
+        'secret_key' => env('RECAPTCHA_SECRET_KEY'),
+        'min_score' => (float) env('RECAPTCHA_MIN_SCORE', 0.5),
+    ],
+
     // "Continue with Google" for customers (Google Cloud Console → OAuth client).
     // Redirect URI to register in Google: https://artform3di.com/auth/google/callback
     'google' => [

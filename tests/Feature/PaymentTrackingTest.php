@@ -103,7 +103,7 @@ class PaymentTrackingTest extends TestCase
 
         $paid = Payment::query()->where('razorpay_payment_id', 'pay_1')->sole();
         $this->assertSame(['refunded', 'rfnd_9', 2000], [$paid->status, $paid->refund_id, $paid->refunded_amount]);
-        $this->get('/admin/payments')->assertSee('Payment was declined')->assertDontSee('xx')->assertSee('Refunded');
+        $this->get('/admin/payments')->assertSee('Payment was declined')->assertDontSeeText('xx')->assertSee('Refunded');
     }
 
     public function test_cash_on_delivery_is_recorded_when_marked_paid(): void

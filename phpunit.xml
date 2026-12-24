@@ -28,6 +28,8 @@
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <!-- Never use real keys from .env in tests (tests set their own fake ones). -->
+        <env name="RECAPTCHA_SITE_KEY" value="" force="true"/>
+        <env name="RECAPTCHA_SECRET_KEY" value="" force="true"/>
         <env name="SITE_LOCK_USER" value="" force="true"/>
         <env name="SITE_LOCK_PASSWORD" value="" force="true"/>
         <env name="RAZORPAY_KEY_ID" value="" force="true"/>

@@ -678,3 +678,8 @@
         @apply rounded-2xl bg-white p-5 ring-1 ring-ink/[0.06] lg:p-7;
     }
 }
+
+/* reCAPTCHA v3 badge hidden (it would cover the WhatsApp button); the enquiry form shows Google's notice instead. */
+.grecaptcha-badge {
+    visibility: hidden !important;
+}
