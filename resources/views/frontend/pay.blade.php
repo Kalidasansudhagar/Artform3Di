@@ -47,7 +47,11 @@
                     <input type="hidden" name="razorpay_order_id" x-ref="orderId">
                     <input type="hidden" name="razorpay_signature" x-ref="signature">
                 </form>
-                <form x-ref="failure" method="POST" action="{{ route('checkout.failed', $order) }}" class="hidden">@csrf</form>
+                <form x-ref="failure" method="POST" action="{{ route('checkout.failed', $order) }}" class="hidden">
+                    @csrf
+                    <input type="hidden" name="reason" x-ref="reason">
+                    <input type="hidden" name="payment_id" x-ref="failedPaymentId">
+                </form>
             </div>
         </div>
 

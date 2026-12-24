@@ -79,12 +79,35 @@ class PaymentController extends Controller
     public function failed(Request $request, Order $order): RedirectResponse
     {
         $this->authorizeOwner($request, $order);
+        $data = $request->validate([
+            'reason' => ['nullable', 'string', 'max:300'],
+            'payment_id' => ['nullable', 'string', 'max:100', 'regex:/^pay_[A-Za-z0-9]+$/'],
+        ]);
+        $reason = trim(strip_tags((string) ($data['reason'] ?? '')));
+
         if ($order->payment_status === 'unpaid') {
             $order->update(['payment_status' => 'failed']);
             Notify::paymentFailed($order);
         }
 
-        return redirect()->route('account.orders.show', $order)->with('payment_error', 'The payment was not completed. You can try again below.');
+        // Keep the failed attempt in Admin → Payments with Razorpay's reason (details are filled in from Razorpay when available).
+        // Only when Razorpay confirms that payment belongs to this order (the browser's payment id is not trusted).
+        if (! empty($data['payment_id']) && $order->razorpay_order_id && Razorpay::enabled()) {
+            try {
+                $entity = Razorpay::fetchPayment($data['payment_id']);
+                if (($entity['order_id'] ?? null) === $order->razorpay_order_id) {
+                    Payments::recordRazorpay($entity, $order);
+                }
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }
+
+        $message = $reason !== ''
+            ? "The payment was not completed: {$reason} You can try again below, or use another card, UPI or bank."
+            : 'The payment was not completed. You can try again below.';
+
+        return redirect()->route('account.orders.show', $order)->with('payment_error', $message);
     }
 
     public function webhook(Request $request): JsonResponse

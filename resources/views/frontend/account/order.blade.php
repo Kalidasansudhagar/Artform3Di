@@ -74,6 +74,24 @@
             </aside>
         </div>
 
+        @if ($order->payments->isNotEmpty())
+            <div class="mt-10 border-t border-ink/10 pt-8">
+                <p class="mono text-smoke">Payment history</p>
+                <ul class="mt-4 space-y-2 text-sm">
+                    @foreach ($order->payments as $payment)
+                        <li class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 bg-bone px-4 py-3">
+                            <span>
+                                <span class="font-semibold tabular-nums">{{ \App\Models\Order::money($payment->amount) }}</span>
+                                · {{ $payment->method_label }}@if ($payment->method_detail) ({{ $payment->method_detail }})@endif
+                                @if ($payment->status === 'failed' && $payment->error_description)<span class="block text-[#a5503f]">Reason: {{ $payment->error_description }}</span>@endif
+                            </span>
+                            <span class="text-ink/60">{{ $payment->status_label }} · {{ ($payment->paid_at ?? $payment->created_at)->format('j M, g:i a') }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
         @if ($order->cancel_requested_at && $order->status !== 'cancelled')
             <p class="mt-10 bg-bone px-5 py-4 text-sm">You asked to cancel this order on {{ $order->cancel_requested_at->format('j M Y') }}. We’ll confirm shortly.</p>
         @elseif ($order->canRequestCancellation())

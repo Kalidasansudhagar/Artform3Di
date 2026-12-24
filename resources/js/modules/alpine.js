@@ -419,7 +419,12 @@ export default function registerAlpine(Alpine) {
                 },
                 modal: { ondismiss: () => (this.busy = false) },
             });
-            checkout.on('payment.failed', () => this.$refs.failure.submit());
+            // Razorpay explains the failure (e.g. "International cards are not supported"): send it so the customer sees why.
+            checkout.on('payment.failed', (response) => {
+                this.$refs.reason.value = response?.error?.description ?? '';
+                this.$refs.failedPaymentId.value = response?.error?.metadata?.payment_id ?? '';
+                this.$refs.failure.submit();
+            });
             checkout.open();
         },
     }));

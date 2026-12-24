@@ -27,6 +27,13 @@
         <env name="DB_DATABASE" value="artform3di_test"/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
+        <!-- Never use real keys from .env in tests (tests set their own fake ones). -->
+        <env name="RAZORPAY_KEY_ID" value="" force="true"/>
+        <env name="RAZORPAY_KEY_SECRET" value="" force="true"/>
+        <env name="RAZORPAY_WEBHOOK_SECRET" value="" force="true"/>
+        <env name="GOOGLE_CLIENT_ID" value="" force="true"/>
+        <env name="GOOGLE_CLIENT_SECRET" value="" force="true"/>
+        <env name="GA4_MEASUREMENT_ID" value="" force="true"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

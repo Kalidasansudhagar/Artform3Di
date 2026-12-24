@@ -19,6 +19,7 @@
         'overview' => ['Overview', 'layout-dashboard'],
         'notifications' => ['Notifications', 'bell'],
         'orders' => ['Orders', 'package'],
+        'payments' => ['Payments', 'credit-card'],
         'quotes' => ['My quotes', 'file-text'],
         'wishlist' => ['Wishlist', 'heart'],
         'addresses' => ['Addresses', 'map-pin'],
@@ -72,6 +73,13 @@
             <div class="min-w-0 lg:col-span-9">
                 {{-- Overview --}}
                 <div x-show="tab === 'overview'" role="tabpanel">
+                    @php $awaitingPayment = $orders->filter->needsPayment(); @endphp
+                    @foreach ($awaitingPayment as $due)
+                        <div class="mb-4 flex flex-col gap-3 border border-[#a5503f]/25 bg-[#a5503f]/[0.06] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                            <p class="text-sm"><span class="font-semibold">Payment pending — order {{ $due->number }}</span><br class="sm:hidden"> <span class="text-ink/65">{{ \App\Models\Order::money($due->total) }} · {{ $due->payment_status === 'failed' ? 'last attempt failed' : 'not paid yet' }}</span></p>
+                            <x-button :href="route('checkout.pay', $due)" variant="dark" size="sm" icon="credit-card">Pay now</x-button>
+                        </div>
+                    @endforeach
                     @php $latest = $notifications->whereNull('read_at')->take(2); @endphp
                     @if ($latest->isNotEmpty())
                         <div class="mb-6 grid gap-px border border-brass/30 bg-brass/20">
@@ -197,6 +205,45 @@
                                 </a>
                             @endforeach
                         </div>
+                    @endif
+                </div>
+
+                {{-- Payments --}}
+                <div x-cloak x-show="tab === 'payments'" role="tabpanel">
+                    <h2 class="display text-4xl">Payments</h2>
+                    @if ($payments->isEmpty())
+                        <div class="mt-8 flex flex-col items-center border border-dashed border-ink/15 px-6 py-16 text-center sm:py-20">
+                            <x-icon name="credit-card" class="text-3xl text-brass" />
+                            <p class="display mt-6 text-3xl">No payments yet</p>
+                            <p class="mt-3 max-w-sm text-sm leading-relaxed text-ink/60">Online payments and cash-on-delivery payments for your orders will appear here.</p>
+                        </div>
+                    @else
+                        <ul class="mt-8 grid gap-px border border-ink/10 bg-ink/10">
+                            @foreach ($payments as $payment)
+                                <li class="bg-paper px-4 py-4 sm:px-6 sm:py-5">
+                                    <div class="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+                                        <div class="min-w-0">
+                                            <p class="font-semibold tabular-nums">{{ \App\Models\Order::money($payment->amount) }}
+                                                <span @class(['mono ml-2', 'text-[#5f7a55]' => $payment->status === 'captured', 'text-[#a5503f]' => $payment->status === 'failed', 'text-brass' => ! in_array($payment->status, ['captured', 'failed'], true)])>{{ $payment->status_label }}</span>
+                                            </p>
+                                            <p class="mt-1 text-sm text-ink/60">
+                                                {{ $payment->method_label }}@if ($payment->method_detail) · {{ $payment->method_detail }}@endif
+                                                · {{ ($payment->paid_at ?? $payment->created_at)->format('j M Y, g:i a') }}
+                                            </p>
+                                        </div>
+                                        @if ($payment->order)
+                                            <a href="{{ route('account.orders.show', $payment->order) }}" class="link-line is-static text-sm text-ink">Order {{ $payment->order->number }}</a>
+                                        @endif
+                                    </div>
+                                    @if ($payment->status === 'failed' && $payment->error_description)
+                                        <p class="mt-2 text-sm text-[#a5503f]">Reason: {{ $payment->error_description }}</p>
+                                    @endif
+                                    @if ($payment->status === 'refunded')
+                                        <p class="mt-2 text-sm text-ink/60">Refunded {{ \App\Models\Order::money($payment->refunded_amount ?: $payment->amount) }} to the original payment method.</p>
+                                    @endif
+                                </li>
+                            @endforeach
+                        </ul>
                     @endif
                 </div>
 

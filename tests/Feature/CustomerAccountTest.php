@@ -193,4 +193,54 @@ class CustomerAccountTest extends TestCase
         $this->assertContains("Order {$order->number} placed", $titles);
         $this->assertContains("Cancellation requested — {$order->number}", $titles);
     }
+
+    private function razorpayOrder(User $user, array $attributes = []): Order
+    {
+        return Order::query()->create($attributes + [
+            'user_id' => $user->id, 'status' => 'pending', 'payment_method' => 'razorpay', 'payment_status' => 'unpaid', 'subtotal' => 11200, 'total' => 11200,
+            'razorpay_order_id' => 'order_DASH1', 'customer_name' => 'Kali', 'customer_email' => $user->email, 'customer_phone' => '9361422206',
+            'shipping_address' => ['line1' => '12 Road', 'city' => 'Chennai', 'state' => 'TN', 'postcode' => '600119'],
+        ]);
+    }
+
+    public function test_failed_payment_shows_razorpays_reason_and_records_the_attempt(): void
+    {
+        \Illuminate\Support\Facades\Mail::fake();
+        config(['services.razorpay' => ['key_id' => 'rzp_test_x', 'key_secret' => 'secret', 'webhook_secret' => 'hook']]);
+        \Illuminate\Support\Facades\Http::fake([
+            'api.razorpay.com/v1/payments/pay_FAIL1' => \Illuminate\Support\Facades\Http::response(['id' => 'pay_FAIL1', 'order_id' => 'order_DASH1', 'amount' => 1120000, 'status' => 'failed', 'method' => 'card', 'error_description' => 'International cards are not supported. Please use a domestic card.']),
+            'api.razorpay.com/v1/payments/pay_OTHER' => \Illuminate\Support\Facades\Http::response(['id' => 'pay_OTHER', 'order_id' => 'order_SOMEONE_ELSE', 'amount' => 100, 'status' => 'failed']),
+        ]);
+        $user = User::factory()->create();
+        $order = $this->razorpayOrder($user);
+
+        $this->actingAs($user)->post(route('checkout.failed', $order), ['reason' => 'International cards are not supported. Please use a domestic card.', 'payment_id' => 'pay_FAIL1'])
+            ->assertRedirect(route('account.orders.show', $order))
+            ->assertSessionHas('payment_error', fn ($m) => str_contains($m, 'International cards are not supported'));
+
+        $payment = \App\Models\Payment::query()->sole();
+        $this->assertSame(['failed', 'International cards are not supported. Please use a domestic card.', $order->id], [$payment->status, $payment->error_description, $payment->order_id]);
+        $this->assertSame('failed', $order->fresh()->payment_status);
+
+        // A payment id that belongs to another Razorpay order is ignored.
+        $this->post(route('checkout.failed', $order), ['payment_id' => 'pay_OTHER'])->assertRedirect();
+        $this->assertSame(1, \App\Models\Payment::query()->count());
+
+        // The customer sees it on the order page and in My Account.
+        $this->get(route('account.orders.show', $order))->assertSee('Payment history')->assertSee('Reason: International cards are not supported');
+        $this->get('/account')->assertSee('Payment pending — order '.$order->number)->assertSee(route('checkout.pay', $order), false)
+            ->assertSee('data-tab', false)->assertSee('Payments')->assertSee('Reason: International cards are not supported');
+    }
+
+    public function test_dashboard_lists_only_this_customers_payments(): void
+    {
+        $me = User::factory()->create();
+        $other = User::factory()->create();
+        $mine = $this->razorpayOrder($me, ['payment_status' => 'paid', 'razorpay_order_id' => 'order_A']);
+        $theirs = $this->razorpayOrder($other, ['payment_status' => 'paid', 'razorpay_order_id' => 'order_B']);
+        \App\Models\Payment::query()->create(['order_id' => $mine->id, 'provider' => 'razorpay', 'razorpay_payment_id' => 'pay_MINE', 'amount' => 11200, 'status' => 'captured', 'method' => 'upi', 'method_detail' => 'UPI: me@okbank', 'paid_at' => now()]);
+        \App\Models\Payment::query()->create(['order_id' => $theirs->id, 'provider' => 'razorpay', 'razorpay_payment_id' => 'pay_THEIRS', 'amount' => 999, 'status' => 'captured', 'method' => 'upi', 'method_detail' => 'UPI: them@okbank', 'paid_at' => now()]);
+
+        $this->actingAs($me)->get('/account')->assertSee('UPI: me@okbank')->assertDontSee('UPI: them@okbank')->assertDontSee('Payment pending — order');
+    }
 }

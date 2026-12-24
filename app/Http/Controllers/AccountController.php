@@ -153,6 +153,10 @@ class AccountController extends Controller
             // Quote requests sent with the same email, so customers can follow them here.
             'enquiries' => Enquiry::query()->with(['product', 'replies'])->where('email', $request->user()->email)->latest()->get(),
             'notifications' => $request->user()->notifications()->latest()->take(50)->get(),
+            // Every payment and attempt for this customer's orders (online, cash on delivery, refunds).
+            'payments' => \App\Models\Payment::query()->with('order')
+                ->whereHas('order', fn ($q) => $q->where('user_id', $request->user()->id))
+                ->latest('id')->take(50)->get(),
             'orders' => $request->user()->orders()->with('items')->get(),
             'suggestions' => $products->take(3),
             // Wishlist slugs are kept in the browser; the dashboard looks them up in this list.
@@ -167,7 +171,7 @@ class AccountController extends Controller
     {
         abort_unless($order->user_id === $request->user()->id, 404);
 
-        return view('frontend.account.order', ['order' => $order->load('items')]);
+        return view('frontend.account.order', ['order' => $order->load('items', 'payments')]);
     }
 
     /** Opens a notification: marks it read and goes to the page it is about. */
