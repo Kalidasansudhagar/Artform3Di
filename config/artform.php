@@ -26,6 +26,8 @@ return [
         'phone' => env('ARTFORM_PHONE', '+91 63812 98393'),
         'address' => env('ARTFORM_ADDRESS', '423, Village High Road, Sholinganallur, Chennai – 600119, Tamil Nadu, India.'),
         'hours' => env('ARTFORM_HOURS'),
+        // Google Maps → Share → Embed a map (the iframe code or just its src link).
+        'map_embed' => env('ARTFORM_MAP_EMBED', 'https://www.google.com/maps/embed?pb=!1m18!1m12!1m3!1d3696.7844847815095!2d80.22968299341566!3d12.893580690794284!2m3!1f0!2f0!3f0!3m2!1i1024!2i768!4f13.1!3m3!1m2!1s0x3a525b7f580c0d8b%3A0x190f3e37a48831c4!2s423%2C%20Village%20High%20Rd%2C%20Sholinganallur%2C%20Chennai%2C%20Tamil%20Nadu%20600119!5e1!3m2!1sen!2sin!4v1798098096159!5m2!1sen!2sin'),
     ],
 
     'brand' => [

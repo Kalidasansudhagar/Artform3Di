@@ -44,6 +44,22 @@ class Contact
         return $digits ? 'https://wa.me/'.$digits : null;
     }
 
+    /**
+     * The Google Maps embed link for the Contact page. Accepts the iframe code from
+     * Google Maps (Share → Embed a map) or just its src; anything else is ignored,
+     * so only Google's own map can ever be framed on the site.
+     */
+    public static function mapEmbedUrl(?string $value = null): ?string
+    {
+        $value = trim((string) ($value ?? config('artform.contact.map_embed')));
+        if (preg_match('/src=["\']([^"\']+)["\']/i', $value, $m)) {
+            $value = $m[1];
+        }
+        $value = html_entity_decode($value, ENT_QUOTES);
+
+        return str_starts_with($value, 'https://www.google.com/maps/embed?') ? $value : null;
+    }
+
     public static function mapsUrl(): ?string
     {
         return self::address() ? 'https://www.google.com/maps/search/?api=1&query='.rawurlencode(self::address()) : null;

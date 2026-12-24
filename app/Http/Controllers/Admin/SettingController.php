@@ -40,6 +40,11 @@ class SettingController extends Controller
                 'number' => ['nullable', 'integer', 'min:0', 'max:1000000'],
                 'checkbox' => ['nullable', 'boolean'],
                 'policy' => ['nullable', 'string', 'max:30000'],
+                'map' => ['nullable', 'string', 'max:3000', function ($attribute, $value, $fail) {
+                    if ($value && ! \App\Support\Contact::mapEmbedUrl($value)) {
+                        $fail('Paste the embed code from Google Maps (Share → Embed a map).');
+                    }
+                }],
                 default => ['nullable', 'string', 'max:500'],
             },
         ])->all();

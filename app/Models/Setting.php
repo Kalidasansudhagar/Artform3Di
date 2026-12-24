@@ -24,6 +24,7 @@ class Setting extends Model
         'contact.email' => ['Business email', 'email', 'Contact details', null],
         'contact.address' => ['Studio address', 'textarea', 'Contact details', null],
         'contact.hours' => ['Business hours', 'text', 'Contact details', 'Leave empty to hide.'],
+        'contact.map_embed' => ['Google Map (Contact page)', 'map', 'Contact details', 'Google Maps → Share → Embed a map → Copy HTML, and paste it here. Leave empty to show the drawn map.'],
         'brand.management' => ['Management line', 'text', 'Contact details', 'Shown in the footer.'],
         'social.Instagram' => ['Instagram URL', 'url', 'Social links', null],
         'social.LinkedIn' => ['LinkedIn URL', 'url', 'Social links', null],

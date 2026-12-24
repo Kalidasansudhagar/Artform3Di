@@ -57,7 +57,23 @@
     </div>
 </section>
 
-{{-- Studio location --}}
+{{-- Studio location: Google Map (Admin → Settings → Contact details), or the drawn map if none is set --}}
+@if ($mapEmbed = \App\Support\Contact::mapEmbedUrl())
+    <section class="relative bg-bone" aria-label="Map">
+        <iframe src="{{ $mapEmbed }}" title="Map: ARTFORM 3Di studio{{ $address ? ', '.$address : '' }}"
+                class="block h-[420px] w-full border-0 grayscale-[35%] lg:h-[520px]" loading="lazy" allowfullscreen
+                referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <div class="px-5 py-6 sm:px-8 lg:pointer-events-none lg:absolute lg:inset-0 lg:flex lg:items-end lg:p-10">
+            <div class="max-w-sm bg-paper p-6 lg:pointer-events-auto lg:p-7 lg:shadow-[0_20px_50px_-20px_rgba(12,12,13,0.35)]">
+                <p class="flex items-center gap-2 text-[11px] tracking-[0.2em] text-brass uppercase"><x-icon name="map-pin" /> Studio location</p>
+                <p class="mt-3 text-sm leading-relaxed text-ink/70">{{ $address ?: 'Address to be confirmed' }}</p>
+                @if ($address)
+                    <a href="{{ \App\Support\Contact::mapsUrl() }}" target="_blank" rel="noopener" class="link-line is-static mt-4 text-sm font-semibold">Get directions <x-icon name="arrow-up-right" /></a>
+                @endif
+            </div>
+        </div>
+    </section>
+@else
 <section class="relative h-[420px] overflow-hidden bg-bone lg:h-[520px]" aria-label="Map">
     <svg aria-hidden="true" class="absolute inset-0 h-full w-full text-ink/[0.08]" preserveAspectRatio="xMidYMid slice" viewBox="0 0 1600 520" fill="none" stroke="currentColor">
         <defs><pattern id="map-grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" stroke-width="1"/></pattern></defs>
@@ -75,5 +91,6 @@
         @endif
     </div>
 </section>
+@endif
 
 @endsection

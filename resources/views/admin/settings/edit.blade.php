@@ -39,7 +39,7 @@
                             </div>
                             @break
                         @default
-                            <x-admin.input :name="$name" :label="$label" :type="$type === 'number' ? 'number' : $type" :value="old($name, $values[$key])" :rows="$type === 'textarea' ? 3 : null" :hint="$hint" :placeholder="$type === 'url' ? 'https://' : null" />
+                            <x-admin.input :name="$name" :label="$label" :type="$type === 'map' ? 'textarea' : $type" :value="old($name, $values[$key])" :rows="in_array($type, ['textarea', 'map']) ? 3 : null" :hint="$hint" :placeholder="$type === 'url' ? 'https://' : null" />
                     @endswitch
                 @endforeach
             </section>
