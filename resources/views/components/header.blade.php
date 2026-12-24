@@ -43,9 +43,11 @@
             @endforeach
         </nav>
 
+        {{-- On the account page phones use the bottom tab bar, so search, bag and menu are hidden there. --}}
+        @php $phoneDashboard = request()->routeIs('account') ? 'max-lg:hidden' : ''; @endphp
         <div class="-mr-2 flex items-center">
             <x-button :href="route('contact').'#enquiry'" variant="brass" size="sm" icon="arrow-right" class="mr-2 hidden xl:inline-flex">Get a Quote</x-button>
-            <button type="button" class="icon-btn" @click="$store.ui.openSearch()" aria-label="Search">
+            <button type="button" class="icon-btn {{ $phoneDashboard }}" @click="$store.ui.openSearch()" aria-label="Search">
                 <x-icon name="search" />
             </button>
             @auth
@@ -62,11 +64,11 @@
                     <x-icon name="user-round" />
                 </button>
             @endauth
-            <a href="{{ route('cart.index') }}" class="icon-btn" aria-label="Shopping bag">
+            <a href="{{ route('cart.index') }}" class="icon-btn {{ $phoneDashboard }}" aria-label="Shopping bag">
                 <x-icon name="shopping-bag" />
                 <span x-cloak x-show="$store.ui.bagCount" x-text="$store.ui.bagCount" class="bag-count"></span>
             </a>
-            <button type="button" class="icon-btn lg:hidden" @click="$store.ui.menuOpen = true" aria-label="Open menu" :aria-expanded="$store.ui.menuOpen" aria-controls="mobile-menu">
+            <button type="button" class="icon-btn lg:hidden {{ $phoneDashboard }}" @click="$store.ui.menuOpen = true" aria-label="Open menu" :aria-expanded="$store.ui.menuOpen" aria-controls="mobile-menu">
                 <x-icon name="menu" />
             </button>
         </div>
