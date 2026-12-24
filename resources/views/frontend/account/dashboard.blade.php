@@ -46,7 +46,7 @@
         <div class="mt-6 grid gap-8 sm:mt-12 lg:grid-cols-12 lg:gap-16">
             {{-- Navigation (scrolling pills on phones, sidebar on desktop) --}}
             <nav class="min-w-0 lg:col-span-3" aria-label="Account">
-                <ul class="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:mx-0 lg:flex-col lg:gap-1 lg:px-0 lg:pb-0 lg:sticky lg:top-[calc(var(--header-h)+2rem)]" role="tablist">
+                <ul class="-mx-5 flex gap-1.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] sm:-mx-8 sm:px-8 lg:mx-0 lg:flex-col lg:gap-1 lg:border lg:border-ink/10 lg:bg-white/60 lg:p-2 lg:shadow-[0_1px_2px_rgba(10,10,10,0.04)] lg:sticky lg:top-[calc(var(--header-h)+2rem)]" role="tablist">
                     @foreach ($tabs as $key => [$label, $icon])
                         <li class="shrink-0">
                             <button type="button" role="tab" @click="open('{{ $key }}')" :aria-selected="tab === '{{ $key }}'"
@@ -59,7 +59,7 @@
                             </button>
                         </li>
                     @endforeach
-                    <li class="shrink-0 lg:mt-4 lg:border-t lg:border-ink/10 lg:pt-4">
+                    <li class="shrink-0 lg:mt-2 lg:border-t lg:border-ink/10 lg:pt-2">
                         <form method="POST" action="{{ route('logout') }}">
                             @csrf
                             <button type="submit" class="flex w-full items-center gap-2.5 rounded-full px-4 py-2.5 text-sm font-medium whitespace-nowrap text-ink/70 ring-1 ring-ink/10 transition hover:text-[#a5503f] lg:gap-3 lg:px-5 lg:py-4 lg:ring-0">
