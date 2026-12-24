@@ -2,157 +2,166 @@
 
 @section('title', 'Dashboard')
 
-{{-- Live figures from App\Support\AdminStats. The range filter re-renders the KPI row and the enquiries chart together. --}}
+{{-- Live figures from App\Support\AdminStats. --}}
+
+@php
+    $money = fn ($v) => '₹'.number_format((int) $v);
+    $firstName = strtok(auth()->user()->name, ' ');
+@endphp
 
 @section('content')
-<div x-data="{
-        range: @js($defaultRange),
-        ranges: @js($ranges),
-        kpis: @js($kpis),
-        series: @js($series),
-        showTable: false,
-        greeting() { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; },
-        number(v) { return new Intl.NumberFormat('en-IN').format(v); },
-        spark(values) {
-            const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
-            return values.map((v, i) => `${(i / (values.length - 1) * 116 + 2).toFixed(1)},${(30 - (v - min) / span * 26).toFixed(1)}`).join(' ');
-        },
-        sparkEnd(values) { return this.spark(values).split(' ').pop().split(','); },
-        get total() { return this.series[this.range].reduce((sum, p) => sum + p.value, 0); },
-     }"
-     x-init="$watch('range', r => window.dispatchEvent(new CustomEvent('admin-range', { detail: r })))">
+<div x-data="{ range: @js($defaultRange) }" x-init="$watch('range', r => window.dispatchEvent(new CustomEvent('admin-range', { detail: r })))" class="space-y-4">
 
-    {{-- Heading + quick actions --}}
-    <div class="flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+    {{-- Welcome --}}
+    <section class="flex flex-col gap-4 rounded-2xl bg-white px-5 py-5 ring-1 ring-ink/[0.06] sm:flex-row sm:items-center sm:justify-between lg:px-7">
         <div>
-            <p class="text-sm text-smoke">{{ now()->format('l, j F Y') }}</p>
-            <h2 class="display mt-1 text-4xl lg:text-5xl"><span x-text="greeting()">Welcome</span>, <em>{{ strtok(auth()->user()->name, ' ') }}.</em></h2>
-            <p class="mt-2 text-sm text-ink/60">Here’s what’s happening across enquiries, the shop and the website.</p>
+            <h2 class="display text-3xl lg:text-4xl">Welcome back, <span class="whitespace-nowrap"><em>{{ $firstName }}!</em> <span aria-hidden="true">👋</span></span></h2>
+            <p class="mt-1 text-sm text-ink/60">Here’s what’s happening across orders, enquiries and the shop today.</p>
         </div>
-        <div class="flex gap-2">
-            <x-button :href="route('admin.enquiries.index')" variant="outline-dark" size="sm" icon="inbox">Enquiries</x-button>
-            <x-button :href="route('admin.products.create')" variant="dark" size="sm" icon="plus">Add product</x-button>
+        <div class="flex items-center gap-6">
+            <p class="hidden text-right text-sm text-smoke italic lg:block">“Bringing your ideas<br>to life in 3D.”</p>
+            <p class="inline-flex items-center gap-2 rounded-full bg-[#faf8f4] px-4 py-2 text-sm font-medium ring-1 ring-ink/[0.06]">
+                <x-icon name="calendar-days" class="text-smoke" /> {{ now()->format('D, j M Y') }}
+            </p>
         </div>
+    </section>
+
+    {{-- KPI cards --}}
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        @foreach ($kpis as $kpi)
+            @php $peak = max(1, ...$kpi['bars']); @endphp
+            <a href="{{ $kpi['url'] }}" class="group relative flex items-start gap-4 overflow-hidden rounded-2xl bg-white p-5 ring-1 ring-ink/[0.06] transition hover:-translate-y-0.5 hover:shadow-[0_10px_30px_-12px_rgba(20,18,15,0.18)] lg:p-6">
+                <span class="flex size-12 shrink-0 items-center justify-center rounded-full text-xl" style="background: {{ $kpi['color'] }}1f; color: {{ $kpi['color'] }}">
+                    <x-icon :name="$kpi['icon']" />
+                </span>
+                <span class="min-w-0 flex-1">
+                    <span class="block text-sm font-medium text-ink/70">{{ $kpi['label'] }}</span>
+                    <span class="mt-2 block text-3xl font-semibold tracking-tight tabular-nums">{{ $kpi['format'] === 'currency' ? $money($kpi['value']) : number_format($kpi['value']) }}</span>
+                    <span class="mt-2 flex items-center gap-1.5 text-xs text-smoke">
+                        @if ($kpi['delta'] === null)
+                            <span class="inline-flex items-center gap-1 font-semibold text-[#2f8350]"><x-icon name="trending-up" /> New</span>
+                        @elseif ($kpi['delta'] > 0)
+                            <span class="inline-flex items-center gap-1 font-semibold text-[#2f8350]"><x-icon name="trending-up" /> {{ $kpi['delta'] }}%</span>
+                        @elseif ($kpi['delta'] < 0)
+                            <span class="inline-flex items-center gap-1 font-semibold text-[#b5432f]"><x-icon name="trending-down" /> {{ abs($kpi['delta']) }}%</span>
+                        @else
+                            <span class="font-semibold text-ink/50">0%</span>
+                        @endif
+                        vs last month
+                    </span>
+                </span>
+                {{-- Last 12 days --}}
+                <span class="absolute right-5 bottom-5 flex h-8 items-end gap-[3px]" aria-hidden="true" title="Last 12 days">
+                    @foreach ($kpi['bars'] as $bar)
+                        <span class="w-1 rounded-full" style="height: {{ max(8, $bar / $peak * 100) }}%; background: {{ $kpi['color'] }}; opacity: {{ $bar ? 0.85 : 0.18 }}"></span>
+                    @endforeach
+                </span>
+            </a>
+        @endforeach
     </div>
 
-    {{-- Filters: one row, above everything they scope --}}
-    <div class="mt-8 flex flex-wrap items-center gap-3">
-        <div class="inline-flex rounded-full bg-white p-1 ring-1 ring-ink/10" role="radiogroup" aria-label="Date range">
-            <template x-for="(label, key) in ranges" :key="key">
-                <button type="button" role="radio" :aria-checked="range === key" @click="range = key"
-                        :class="range === key ? 'bg-ink text-paper' : 'text-ink/70 hover:text-ink'"
-                        class="rounded-full px-3.5 py-1.5 text-xs font-medium whitespace-nowrap transition sm:px-4" :aria-label="label">
-                    <span class="sm:hidden" x-text="key.toUpperCase()"></span><span class="hidden sm:inline" x-text="label"></span>
-                </button>
-            </template>
-        </div>
-        <span class="text-xs text-smoke">Enquiry change is compared with the previous period</span>
+    {{-- Status cards --}}
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 2xl:grid-cols-6 lg:gap-4">
+        @foreach ($statusCards as $card)
+            <a href="{{ $card['url'] }}" class="group flex items-center gap-3 rounded-2xl bg-white p-4 ring-1 ring-ink/[0.06] transition hover:ring-ink/20">
+                <span class="flex size-11 shrink-0 items-center justify-center rounded-full text-lg" style="background: {{ $card['color'] }}1f; color: {{ $card['color'] }}">
+                    <x-icon :name="$card['icon']" />
+                </span>
+                <span class="min-w-0 flex-1">
+                    <span class="block text-[13px] leading-tight text-ink/65">{{ $card['label'] }}</span>
+                    <span class="mt-0.5 block text-xl font-semibold tabular-nums">{{ number_format($card['value']) }}</span>
+                </span>
+                <x-icon name="chevron-right" class="shrink-0 text-ink/30 transition group-hover:translate-x-0.5 group-hover:text-ink/60" />
+            </a>
+        @endforeach
     </div>
 
-    {{-- KPI row --}}
-    <div class="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <template x-for="kpi in kpis[range]" :key="kpi.label">
-            <article class="rounded-2xl bg-white p-5 ring-1 ring-ink/[0.06] lg:p-6">
-                <div class="flex items-start justify-between gap-3">
-                    <p class="text-sm text-ink/60" x-text="kpi.label"></p>
-                    <template x-if="kpi.delta !== null">
-                        <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold"
-                              :class="kpi.delta >= 0 ? 'bg-[#2f8350]/10 text-[#2f8350]' : 'bg-[#b5432f]/10 text-[#b5432f]'">
-                            <span x-text="kpi.delta >= 0 ? '▲' : '▼'" aria-hidden="true" class="text-[9px]"></span>
-                            <span x-text="(kpi.delta >= 0 ? '+' : '') + kpi.delta + '%'"></span>
-                        </span>
-                    </template>
-                </div>
-                <div class="mt-4 flex items-end justify-between gap-4">
-                    <p class="text-3xl font-semibold tracking-tight" x-text="number(kpi.value)"></p>
-                    <template x-if="kpi.trend">
-                        <svg viewBox="0 0 120 32" class="h-8 w-24 shrink-0 overflow-visible" aria-hidden="true">
-                            <polyline :points="spark(kpi.trend)" fill="none" stroke="#c8c3b9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                            <circle :cx="sparkEnd(kpi.trend)[0]" :cy="sparkEnd(kpi.trend)[1]" r="3.5" fill="#9a6f24" stroke="#fff" stroke-width="2" />
-                        </svg>
-                    </template>
-                </div>
-            </article>
-        </template>
-    </div>
-
-    {{-- Enquiries chart + status --}}
-    <div class="mt-4 grid gap-4 xl:grid-cols-12">
-        <section class="admin-card xl:col-span-8" aria-labelledby="chart-title">
-            <div class="flex flex-wrap items-start justify-between gap-4">
+    {{-- Sales chart + donuts --}}
+    <div class="grid gap-4 md:grid-cols-2 2xl:grid-cols-12">
+        <section class="admin-card md:col-span-2 2xl:col-span-6" aria-labelledby="sales-title">
+            <div class="flex items-center justify-between gap-4">
                 <div>
-                    <h3 id="chart-title" class="font-semibold">Enquiries received</h3>
-                    <p class="mt-1 text-sm text-smoke" x-text="ranges[range]"></p>
+                    <h3 id="sales-title" class="font-semibold">Sales overview</h3>
+                    <p class="mt-1 text-sm text-smoke">Paid orders · <span class="font-semibold text-ink tabular-nums" x-text="'₹' + new Intl.NumberFormat('en-IN').format(@js($sales)[range].reduce((s, p) => s + p.value, 0))"></span></p>
                 </div>
-                <div class="flex items-center gap-4">
-                    <p class="text-2xl font-semibold tracking-tight" x-text="number(total)"></p>
-                    <button type="button" @click="showTable = !showTable" :aria-pressed="showTable"
-                            class="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium ring-1 ring-ink/10 transition hover:ring-ink/30">
-                        <x-icon name="table-2" /> <span x-text="showTable ? 'Chart' : 'Table'">Table</span>
-                    </button>
-                </div>
+                <label class="sr-only" for="sales-range">Date range</label>
+                <select id="sales-range" x-model="range" class="rounded-lg bg-white py-2 pr-8 pl-3 text-sm ring-1 ring-ink/15 outline-none focus:ring-2 focus:ring-ink/30">
+                    @foreach ($ranges as $key => $label)
+                        <option value="{{ $key }}">{{ $label }}</option>
+                    @endforeach
+                </select>
             </div>
-
-            <div x-show="!showTable" class="relative mt-6 h-72" data-admin-chart data-format="number" data-label="enquiries" data-range="{{ $defaultRange }}" data-series='@json($series)'>
+            <div class="relative mt-6 h-72" data-admin-chart data-format="currency" data-label="sales" data-range="{{ $defaultRange }}" data-series='@json($sales)'>
                 <noscript><p class="text-sm text-smoke">Enable JavaScript to view the chart.</p></noscript>
             </div>
-
-            <div x-cloak x-show="showTable" class="mt-6 max-h-72 overflow-y-auto">
-                <table class="w-full text-sm">
-                    <thead class="sticky top-0 bg-white text-left text-xs text-smoke">
-                        <tr><th class="py-2 font-medium">Period</th><th class="py-2 text-right font-medium">Enquiries</th></tr>
-                    </thead>
-                    <tbody class="divide-y divide-ink/5 tabular-nums">
-                        <template x-for="point in series[range]" :key="point.label">
-                            <tr><td class="py-2" x-text="point.label"></td><td class="py-2 text-right" x-text="point.value"></td></tr>
-                        </template>
-                    </tbody>
-                </table>
-            </div>
         </section>
 
-        <section class="admin-card xl:col-span-4" aria-labelledby="status-title">
-            <div class="flex items-start justify-between">
-                <div>
-                    <h3 id="status-title" class="font-semibold">Enquiries by status</h3>
-                    <p class="mt-1 text-sm text-smoke">All time</p>
+        @foreach ([['Products by category', $categories, 'Products', route('admin.products.index')], ['Order status', $orderStatuses, 'Orders', route('admin.orders.index')]] as [$title, $donut, $unit, $url])
+            <section class="admin-card flex flex-col 2xl:col-span-3">
+                <div class="flex items-center justify-between gap-3">
+                    <h3 class="font-semibold">{{ $title }}</h3>
+                    <a href="{{ $url }}" class="shrink-0 text-sm font-medium whitespace-nowrap text-brass hover:underline">View all →</a>
                 </div>
-                <x-icon name="inbox" class="text-xl text-brass" />
-            </div>
-            <x-admin.bar-list :items="$statusCounts" class="mt-6" />
-        </section>
+                @if ($donut['total'])
+                    <div class="relative mx-auto mt-6 size-44">
+                        <svg viewBox="0 0 42 42" class="size-full" role="img" aria-label="{{ $title }}: {{ collect($donut['slices'])->map(fn ($s) => $s['label'].' '.$s['percent'].'%')->join(', ') }}">
+                            <circle cx="21" cy="21" r="15.915" fill="none" stroke="#f1ede6" stroke-width="6" />
+                            @foreach ($donut['slices'] as $slice)
+                                <circle cx="21" cy="21" r="15.915" fill="none" stroke="{{ $slice['color'] }}" stroke-width="6"
+                                        stroke-dasharray="{{ max(0, $slice['dash'] - (count($donut['slices']) > 1 ? 0.6 : 0)) }} {{ 100 - max(0, $slice['dash'] - (count($donut['slices']) > 1 ? 0.6 : 0)) }}" stroke-dashoffset="{{ $slice['offset'] }}" />
+                            @endforeach
+                        </svg>
+                        <span class="absolute inset-0 flex flex-col items-center justify-center">
+                            <span class="text-2xl font-semibold tabular-nums">{{ number_format($donut['total']) }}</span>
+                            <span class="text-xs text-smoke">{{ $unit }}</span>
+                        </span>
+                    </div>
+                    <ul class="mt-6 space-y-2.5 text-sm">
+                        @foreach (array_slice($donut['slices'], 0, 6) as $slice)
+                            <li class="flex items-center gap-2.5">
+                                <span class="size-2.5 shrink-0 rounded-full" style="background: {{ $slice['color'] }}"></span>
+                                <span class="min-w-0 flex-1 truncate">{{ $slice['label'] }}</span>
+                                <span class="text-smoke tabular-nums">{{ $slice['percent'] }}%</span>
+                            </li>
+                        @endforeach
+                    </ul>
+                @else
+                    <p class="my-auto py-12 text-center text-sm text-smoke">Nothing to show yet.</p>
+                @endif
+            </section>
+        @endforeach
     </div>
 
-    {{-- Recent enquiries + services --}}
-    <div class="mt-4 grid gap-4 xl:grid-cols-12">
-        <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-ink/[0.06] xl:col-span-8" aria-labelledby="recent-title">
-            <div class="flex items-center justify-between p-5 lg:px-7 lg:pt-7">
-                <h3 id="recent-title" class="font-semibold">Recent enquiries</h3>
-                <a href="{{ route('admin.enquiries.index') }}" class="text-xs font-semibold text-ink/60 hover:text-ink">View all</a>
+    {{-- Recent orders + top selling --}}
+    <div class="grid gap-4 xl:grid-cols-2">
+        <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-ink/[0.06]" aria-labelledby="orders-title">
+            <div class="flex items-center justify-between p-5 lg:px-6">
+                <h3 id="orders-title" class="font-semibold">Recent orders</h3>
+                <a href="{{ route('admin.orders.index') }}" class="text-sm font-medium text-brass hover:underline">View all →</a>
             </div>
-            @if ($recentEnquiries->isEmpty())
-                <p class="border-t border-ink/5 px-7 py-12 text-center text-sm text-smoke">No enquiries yet. Submissions from the website’s contact form will appear here.</p>
+            @if ($recentOrders->isEmpty())
+                <p class="border-t border-ink/5 px-6 py-12 text-center text-sm text-smoke">No orders yet.</p>
             @else
                 <div class="overflow-x-auto">
                     <table class="w-full min-w-[560px] text-sm">
                         <thead class="border-y border-ink/5 bg-[#faf8f4] text-left text-xs text-smoke">
                             <tr>
-                                <th class="px-5 py-3 font-medium lg:px-7">From</th>
-                                <th class="px-3 py-3 font-medium">Service</th>
-                                <th class="px-3 py-3 font-medium">Status</th>
-                                <th class="px-5 py-3 text-right font-medium lg:px-7">Received</th>
+                                <th class="px-5 py-3 font-medium lg:px-6">Order</th>
+                                <th class="px-3 py-3 font-medium">Customer</th>
+                                <th class="px-3 py-3 font-medium">Product</th>
+                                <th class="px-3 py-3 text-right font-medium">Amount</th>
+                                <th class="px-5 py-3 font-medium lg:px-6">Status</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-ink/5">
-                            @foreach ($recentEnquiries as $enquiry)
+                            @foreach ($recentOrders as $order)
+                                @php $first = $order->items->first(); @endphp
                                 <tr class="transition hover:bg-[#faf8f4]">
-                                    <td class="px-5 py-3.5 lg:px-7">
-                                        <a href="{{ route('admin.enquiries.show', $enquiry) }}" class="font-semibold hover:underline">{{ $enquiry->name }}</a>
-                                        <p class="text-xs text-smoke">{{ $enquiry->email }}</p>
-                                    </td>
-                                    <td class="px-3 py-3.5">{{ $enquiry->subject }}</td>
-                                    <td class="px-3 py-3.5"><x-admin.status-badge :tone="$enquiry->status_tone" :label="$enquiry->status_label" /></td>
-                                    <td class="px-5 py-3.5 text-right whitespace-nowrap text-smoke lg:px-7">{{ $enquiry->created_at->diffForHumans() }}</td>
+                                    <td class="px-5 py-3.5 lg:px-6"><a href="{{ route('admin.orders.show', $order) }}" class="font-semibold whitespace-nowrap text-brass hover:underline">{{ $order->number }}</a></td>
+                                    <td class="px-3 py-3.5">{{ $order->customer_name }}</td>
+                                    <td class="max-w-[14rem] px-3 py-3.5 text-ink/65"><span class="line-clamp-2">{{ $first?->product_name ?? '—' }}@if ($order->items->count() > 1) +{{ $order->items->count() - 1 }}@endif</span></td>
+                                    <td class="px-3 py-3.5 text-right font-medium whitespace-nowrap tabular-nums">{{ $money($order->total) }}</td>
+                                    <td class="px-5 py-3.5 lg:px-6"><x-admin.status-badge :tone="$order->status_tone" :label="$order->status_label" /></td>
                                 </tr>
                             @endforeach
                         </tbody>
@@ -161,37 +170,130 @@
             @endif
         </section>
 
-        <section class="admin-card xl:col-span-4" aria-labelledby="services-title">
-            <h3 id="services-title" class="font-semibold">Most requested services</h3>
-            <p class="mt-1 text-sm text-smoke">All time</p>
-            @if (count($serviceCounts))
-                <x-admin.bar-list :items="$serviceCounts" class="mt-6" />
+        <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-ink/[0.06]" aria-labelledby="top-title">
+            <div class="flex items-center justify-between p-5 lg:px-6">
+                <h3 id="top-title" class="font-semibold">Top selling products</h3>
+                <a href="{{ route('admin.products.index') }}" class="text-sm font-medium text-brass hover:underline">View all →</a>
+            </div>
+            @if ($topProducts->isEmpty())
+                <p class="border-t border-ink/5 px-6 py-12 text-center text-sm text-smoke">Best sellers appear once orders come in.</p>
             @else
-                <p class="mt-6 text-sm text-smoke">Appears once enquiries arrive.</p>
+                <div class="overflow-x-auto">
+                    <table class="w-full min-w-[480px] text-sm">
+                        <thead class="border-y border-ink/5 bg-[#faf8f4] text-left text-xs text-smoke">
+                            <tr>
+                                <th class="w-12 px-5 py-3 font-medium lg:px-6">#</th>
+                                <th class="px-3 py-3 font-medium">Product</th>
+                                <th class="px-3 py-3 text-right font-medium">Sold</th>
+                                <th class="px-5 py-3 text-right font-medium lg:px-6">Revenue</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-ink/5">
+                            @foreach ($topProducts as $i => $top)
+                                <tr class="transition hover:bg-[#faf8f4]">
+                                    <td class="px-5 py-2.5 text-smoke lg:px-6">{{ $i + 1 }}</td>
+                                    <td class="px-3 py-2.5">
+                                        <span class="flex items-center gap-3">
+                                            <img src="{{ asset($top->image ?: 'assets/images/collections/bespoke.svg') }}" alt="" class="size-10 shrink-0 rounded-lg object-cover ring-1 ring-ink/5" loading="lazy">
+                                            <span class="font-medium">{{ $top->product_name }}</span>
+                                        </span>
+                                    </td>
+                                    <td class="px-3 py-2.5 text-right tabular-nums">{{ (int) $top->sold }}</td>
+                                    <td class="px-5 py-2.5 text-right font-medium tabular-nums lg:px-6">{{ $money($top->revenue) }}</td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
             @endif
         </section>
     </div>
 
-    {{-- Latest products --}}
-    <section class="admin-card mt-4" aria-labelledby="products-title">
-        <div class="flex items-center justify-between">
-            <h3 id="products-title" class="font-semibold">Latest products</h3>
-            <a href="{{ route('admin.products.index') }}" class="text-xs font-semibold text-ink/60 hover:text-ink">Manage products</a>
-        </div>
-        <ul class="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            @foreach ($latestProducts as $product)
-                @php $card = $product->toCatalogArray(); @endphp
-                <li>
-                    <a href="{{ route('admin.products.edit', $product) }}" class="group flex items-center gap-3 xl:block">
-                        <img src="{{ asset($card['image']) }}" alt="" class="h-16 w-14 shrink-0 rounded-md object-cover xl:h-auto xl:w-full xl:aspect-[4/5]" loading="lazy">
-                        <span class="min-w-0 xl:mt-3 xl:block">
-                            <span class="block truncate text-sm font-medium group-hover:underline">{{ $product->name }}</span>
-                            <span class="block text-xs text-smoke">{{ $card['price_label'] }} · {{ $product->is_active ? 'Visible' : 'Hidden' }}</span>
-                        </span>
-                    </a>
-                </li>
-            @endforeach
-        </ul>
-    </section>
+    {{-- Enquiries, customers, activity --}}
+    <div class="grid gap-4 xl:grid-cols-3">
+        <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-ink/[0.06]" aria-labelledby="enq-title">
+            <div class="flex items-center justify-between p-5 lg:px-6">
+                <h3 id="enq-title" class="font-semibold">Recent enquiries</h3>
+                <a href="{{ route('admin.enquiries.index') }}" class="text-sm font-medium text-brass hover:underline">View all →</a>
+            </div>
+            @if ($recentEnquiries->isEmpty())
+                <p class="border-t border-ink/5 px-6 py-12 text-center text-sm text-smoke">No enquiries yet.</p>
+            @else
+                <table class="w-full text-sm">
+                    <thead class="border-y border-ink/5 bg-[#faf8f4] text-left text-xs text-smoke">
+                        <tr><th class="px-5 py-3 font-medium lg:px-6">From</th><th class="px-3 py-3 font-medium">Status</th><th class="px-5 py-3 text-right font-medium lg:px-6">Action</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-ink/5">
+                        @foreach ($recentEnquiries as $enquiry)
+                            <tr class="transition hover:bg-[#faf8f4]">
+                                <td class="max-w-0 px-5 py-3 lg:px-6">
+                                    <p class="truncate font-medium">{{ $enquiry->name }}</p>
+                                    <p class="truncate text-xs text-smoke">{{ $enquiry->subject }} · {{ $enquiry->created_at->diffForHumans(short: true) }}</p>
+                                </td>
+                                <td class="px-3 py-3"><x-admin.status-badge :tone="$enquiry->status_tone" :label="$enquiry->status_label" /></td>
+                                <td class="px-5 py-3 text-right lg:px-6"><a href="{{ route('admin.enquiries.show', $enquiry) }}#reply" class="rounded-lg px-3 py-1.5 text-xs font-semibold ring-1 ring-ink/15 transition hover:bg-ink hover:text-paper">Reply</a></td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </section>
+
+        <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-ink/[0.06]" aria-labelledby="cust-title">
+            <div class="flex items-center justify-between p-5 lg:px-6">
+                <h3 id="cust-title" class="font-semibold">New customers</h3>
+                <a href="{{ route('admin.customers.index') }}" class="text-sm font-medium text-brass hover:underline">View all →</a>
+            </div>
+            @if ($newCustomers->isEmpty())
+                <p class="border-t border-ink/5 px-6 py-12 text-center text-sm text-smoke">No customer accounts yet.</p>
+            @else
+                <table class="w-full text-sm">
+                    <thead class="border-y border-ink/5 bg-[#faf8f4] text-left text-xs text-smoke">
+                        <tr><th class="px-5 py-3 font-medium lg:px-6">Customer</th><th class="px-3 py-3 text-right font-medium">Orders</th><th class="px-5 py-3 text-right font-medium lg:px-6">Spent</th></tr>
+                    </thead>
+                    <tbody class="divide-y divide-ink/5">
+                        @foreach ($newCustomers as $customer)
+                            <tr class="transition hover:bg-[#faf8f4]">
+                                <td class="px-5 py-3 lg:px-6">
+                                    <span class="flex items-center gap-3">
+                                        <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-brass/20 text-[11px] font-semibold text-ink">{{ $customer->initials }}</span>
+                                        <span class="min-w-0">
+                                            <a href="{{ route('admin.customers.index', ['q' => $customer->email]) }}" class="block leading-snug font-medium break-words hover:underline">{{ $customer->name }}</a>
+                                            <span class="block text-xs whitespace-nowrap text-smoke">Joined {{ $customer->created_at->diffForHumans(short: true) }}</span>
+                                        </span>
+                                    </span>
+                                </td>
+                                <td class="px-3 py-3 text-right tabular-nums">{{ $customer->orders_count }}</td>
+                                <td class="px-5 py-3 text-right font-medium tabular-nums lg:px-6">{{ $money($customer->spent) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            @endif
+        </section>
+
+        <section class="overflow-hidden rounded-2xl bg-white ring-1 ring-ink/[0.06]" aria-labelledby="act-title">
+            <div class="flex items-center justify-between p-5 lg:px-6">
+                <h3 id="act-title" class="font-semibold">Recent activity</h3>
+            </div>
+            @if (! $activity)
+                <p class="border-t border-ink/5 px-6 py-12 text-center text-sm text-smoke">Activity appears here as things happen.</p>
+            @else
+                <ul class="divide-y divide-ink/5 border-t border-ink/5">
+                    @foreach ($activity as $item)
+                        <li>
+                            <a href="{{ $item['url'] }}" class="flex items-center gap-3 px-5 py-3 transition hover:bg-[#faf8f4] lg:px-6">
+                                <span class="flex size-9 shrink-0 items-center justify-center rounded-full" style="background: {{ $item['color'] }}1f; color: {{ $item['color'] }}"><x-icon :name="$item['icon']" /></span>
+                                <span class="min-w-0">
+                                    <span class="block truncate text-sm">{{ $item['text'] }}</span>
+                                    <span class="block text-xs text-smoke">{{ $item['at']->diffForHumans() }}</span>
+                                </span>
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </section>
+    </div>
 </div>
 @endsection

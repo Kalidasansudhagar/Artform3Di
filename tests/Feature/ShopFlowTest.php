@@ -168,7 +168,7 @@ class ShopFlowTest extends TestCase
         $this->actingAs($admin, 'admin');
         $this->get('/admin/orders')->assertOk()->assertSee($order->number)->assertSee('Priya Raman');
         $this->get("/admin/orders/{$order->id}")->assertOk()->assertSee('Lotus Lamp')->assertSee('Gift wrap please')->assertSee('12 Lake View Road');
-        $this->get('/admin')->assertOk()->assertSee('Orders to confirm');
+        $this->get('/admin')->assertOk()->assertSee('Pending orders')->assertSee($order->number)->assertSee('Lotus Lamp');
         $this->get('/admin/customers')->assertOk()->assertSee('priya@example.test');
         $this->put("/admin/orders/{$order->id}", ['status' => 'confirmed'])->assertRedirect();
 

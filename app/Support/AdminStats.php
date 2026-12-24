@@ -3,12 +3,19 @@
 namespace App\Support;
 
 use App\Models\Enquiry;
-use App\Models\Product;
 use App\Models\Order;
+use App\Models\OrderItem;
+use App\Models\Payment;
+use App\Models\Product;
+use App\Models\User;
 use Carbon\CarbonImmutable;
+use Closure;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
- * Live figures for the admin dashboard, built from the enquiries, orders and products tables.
+ * Live figures for the admin dashboard, built from orders, payments, customers, products and enquiries.
+ * "Revenue" means orders marked paid (online or cash collected).
  */
 class AdminStats
 {
@@ -19,38 +26,86 @@ class AdminStats
         '12m' => 'Last 12 months',
     ];
 
+    /** Donut / legend colours, in order (brand-friendly, readable on white). */
+    public const PALETTE = ['#c4697f', '#c4a06a', '#7d8b6e', '#6b8fb0', '#2a2723', '#c98a5b', '#9b8bb4', '#5e9e94'];
+
     public static function dashboard(): array
     {
-        $series = collect(self::RANGES)->keys()->mapWithKeys(fn ($range) => [$range => self::enquirySeries($range)]);
-        $newCount = Enquiry::query()->where('status', 'new')->count();
-        $activeProducts = Product::query()->where('is_active', true)->count();
-        $pendingOrders = Order::query()->where('status', 'pending')->count();
+        $paid = fn (): Builder => Order::query()->where('payment_status', 'paid');
+        $customers = fn (): Builder => User::query()->where('is_admin', false);
+
+        $sales = collect(self::RANGES)->keys()->mapWithKeys(fn ($range) => [$range => self::series($range, fn ($from, $to) => (int) $paid()->whereBetween('created_at', [$from, $to])->sum('total'))]);
 
         return [
             'ranges' => self::RANGES,
             'defaultRange' => '30d',
-            'series' => $series->all(),
-            'kpis' => $series->map(fn ($points, $range) => [
-                ['label' => 'Enquiries', 'value' => array_sum(array_column($points, 'value')), 'delta' => self::delta($range), 'trend' => self::sparkline($points)],
-                ['label' => 'Awaiting reply', 'value' => $newCount, 'delta' => null, 'trend' => null],
-                ['label' => 'Products in shop', 'value' => $activeProducts, 'delta' => null, 'trend' => null],
-                ['label' => 'Orders to confirm', 'value' => $pendingOrders, 'delta' => null, 'trend' => null],
-            ])->all(),
-            'statusCounts' => collect(Enquiry::STATUSES)->map(fn ($meta, $status) => [
-                'label' => $meta[0],
-                'tone' => $meta[1],
-                'count' => Enquiry::query()->where('status', $status)->count(),
-            ])->values()->all(),
-            'serviceCounts' => Enquiry::query()->selectRaw('subject as label, count(*) as value')
-                ->groupBy('subject')->orderByDesc('value')->limit(6)->get()
-                ->map(fn ($row) => ['label' => $row->label, 'value' => (int) $row->value])->all(),
-            'recentEnquiries' => Enquiry::query()->latest()->take(6)->get(),
-            'latestProducts' => Product::query()->latest()->take(5)->get(),
+            'sales' => $sales->all(),
+            'kpis' => [
+                self::kpi('Total revenue', (int) $paid()->sum('total'), 'currency', 'indian-rupee', '#c4697f', fn ($from, $to) => (int) $paid()->whereBetween('created_at', [$from, $to])->sum('total'), route('admin.payments.index')),
+                self::kpi('Total orders', Order::query()->count(), 'number', 'shopping-cart', '#5e9e94', fn ($from, $to) => Order::query()->whereBetween('created_at', [$from, $to])->count(), route('admin.orders.index')),
+                self::kpi('Total customers', $customers()->count(), 'number', 'users', '#c98a5b', fn ($from, $to) => $customers()->whereBetween('created_at', [$from, $to])->count(), route('admin.customers.index')),
+                self::kpi('Total products', Product::query()->count(), 'number', 'package', '#9b8bb4', fn ($from, $to) => Product::query()->whereBetween('created_at', [$from, $to])->count(), route('admin.products.index')),
+            ],
+            'statusCards' => [
+                ['label' => 'Pending orders', 'value' => Order::query()->where('status', 'pending')->count(), 'icon' => 'clock', 'color' => '#c98a5b', 'url' => route('admin.orders.index', ['status' => 'pending'])],
+                ['label' => 'In production', 'value' => Order::query()->whereIn('status', ['confirmed', 'printing'])->count(), 'icon' => 'settings', 'color' => '#6b8fb0', 'url' => route('admin.orders.index', ['status' => 'printing'])],
+                ['label' => 'Shipped', 'value' => Order::query()->where('status', 'shipped')->count(), 'icon' => 'truck', 'color' => '#9b8bb4', 'url' => route('admin.orders.index', ['status' => 'shipped'])],
+                ['label' => 'Delivered', 'value' => Order::query()->where('status', 'delivered')->count(), 'icon' => 'circle-check', 'color' => '#5e9e94', 'url' => route('admin.orders.index', ['status' => 'delivered'])],
+                ['label' => 'New enquiries', 'value' => Enquiry::query()->where('status', 'new')->count(), 'icon' => 'inbox', 'color' => '#c4a06a', 'url' => route('admin.enquiries.index', ['status' => 'new'])],
+                ['label' => 'Payment issues', 'value' => Order::query()->where('status', '!=', 'cancelled')->where('payment_method', 'razorpay')->whereIn('payment_status', ['unpaid', 'failed'])->count(), 'icon' => 'triangle-alert', 'color' => '#c4697f', 'url' => route('admin.payments.index')],
+            ],
+            'categories' => self::donut(
+                Product::query()->selectRaw('category, count(*) as total')->groupBy('category')->orderByDesc('total')->get()
+                    ->map(fn ($row) => ['label' => Catalog::categories()[$row->category] ?? str($row->category)->headline()->toString(), 'value' => (int) $row->total])
+            ),
+            'orderStatuses' => self::donut(
+                Order::query()->selectRaw('status, count(*) as total')->groupBy('status')->orderByDesc('total')->get()
+                    ->map(fn ($row) => ['label' => Order::STATUSES[$row->status][0] ?? ucfirst($row->status), 'value' => (int) $row->total])
+            ),
+            'recentOrders' => Order::query()->with('items')->latest()->take(5)->get(),
+            'topProducts' => OrderItem::query()
+                ->join('orders', 'orders.id', '=', 'order_items.order_id')
+                ->where('orders.status', '!=', 'cancelled')
+                ->selectRaw('order_items.product_name, order_items.product_slug, max(order_items.image) as image, max(order_items.product_id) as product_id, sum(order_items.quantity) as sold, sum(order_items.line_total) as revenue')
+                ->groupBy('order_items.product_name', 'order_items.product_slug')
+                ->orderByDesc('sold')->orderByDesc('revenue')->take(5)->get(),
+            'recentEnquiries' => Enquiry::query()->latest()->take(5)->get(),
+            'newCustomers' => $customers()->latest()->take(5)
+                ->withCount('orders')
+                ->withSum(['orders as spent' => fn ($q) => $q->where('payment_status', 'paid')], 'total')
+                ->get(),
+            'activity' => self::activity(),
         ];
     }
 
-    /** Enquiry counts per day / week / month for a range: [label, value]. */
-    private static function enquirySeries(string $range): array
+    /** One KPI card: value, change this month vs the same days last month, and 12 daily bars. */
+    private static function kpi(string $label, int $value, string $format, string $icon, string $color, Closure $between, string $url): array
+    {
+        $now = CarbonImmutable::now();
+        $current = $between($now->startOfMonth(), $now);
+        $previous = $between($now->subMonthNoOverflow()->startOfMonth(), $now->subMonthNoOverflow());
+
+        $bars = [];
+        for ($i = 11; $i >= 0; $i--) {
+            $day = CarbonImmutable::today()->subDays($i);
+            $bars[] = $between($day, $day->endOfDay());
+        }
+
+        return [
+            'label' => $label,
+            'value' => $value,
+            'format' => $format,
+            'icon' => $icon,
+            'color' => $color,
+            'url' => $url,
+            'delta' => $previous ? round(($current - $previous) / $previous * 100) : ($current ? null : 0),
+            'thisMonth' => $current,
+            'bars' => $bars,
+        ];
+    }
+
+    /** Values per day / week / month for a range: [label, value]. */
+    private static function series(string $range, Closure $between): array
     {
         $today = CarbonImmutable::today();
         [$count, $unit, $format] = match ($range) {
@@ -65,41 +120,45 @@ class AdminStats
             $start = match ($unit) {
                 'day' => $today->subDays($i),
                 'week' => $today->subWeeks($i)->startOfWeek(),
-                'month' => $today->subMonths($i)->startOfMonth(),
+                'month' => $today->subMonthsNoOverflow($i)->startOfMonth(),
             };
             $end = match ($unit) {
                 'day' => $start->endOfDay(),
                 'week' => $start->endOfWeek(),
                 'month' => $start->endOfMonth(),
             };
-            $points[] = [
-                'label' => $start->format($format),
-                'value' => Enquiry::query()->whereBetween('created_at', [$start, $end])->count(),
-            ];
+            $points[] = ['label' => $start->format($format), 'value' => $between($start, $end)];
         }
 
         return $points;
     }
 
-    /** Percentage change versus the previous period of the same length, or null when there is nothing to compare. */
-    private static function delta(string $range): ?float
+    /** Donut slices with colours, percentages and SVG dash offsets (circle r=15.915 → circumference 100). */
+    private static function donut($rows): array
     {
-        $days = ['7d' => 7, '30d' => 30, '90d' => 91, '12m' => 365][$range];
-        $now = CarbonImmutable::now();
-        $current = Enquiry::query()->where('created_at', '>=', $now->subDays($days))->count();
-        $previous = Enquiry::query()->whereBetween('created_at', [$now->subDays($days * 2), $now->subDays($days)])->count();
+        $rows = collect($rows)->values();
+        $total = $rows->sum('value');
+        $offset = 0;
+        $slices = $rows->map(function ($row, $i) use ($total, &$offset) {
+            $share = $total ? $row['value'] / $total * 100 : 0;
+            $slice = $row + ['color' => self::PALETTE[$i % count(self::PALETTE)], 'percent' => (int) round($share), 'dash' => round($share, 3), 'offset' => round(25 - $offset, 3)];
+            $offset += $share;
 
-        return $previous ? round(($current - $previous) / $previous * 100, 1) : null;
+            return $slice;
+        });
+
+        return ['total' => $total, 'slices' => $slices->all()];
     }
 
-    private static function sparkline(array $points): array
+    /** Latest happenings across the site, newest first. */
+    private static function activity(): array
     {
-        $values = array_column($points, 'value');
-        $out = [];
-        for ($i = 0; $i < 12; $i++) {
-            $out[] = $values[(int) floor($i * (count($values) - 1) / 11)];
-        }
+        $items = collect()
+            ->merge(Order::query()->latest()->take(6)->get()->map(fn ($o) => ['icon' => 'shopping-cart', 'color' => '#6b8fb0', 'text' => "New order {$o->number} from {$o->customer_name}", 'at' => $o->created_at, 'url' => route('admin.orders.show', $o)]))
+            ->merge(User::query()->where('is_admin', false)->latest()->take(6)->get()->map(fn ($u) => ['icon' => 'user-plus', 'color' => '#5e9e94', 'text' => "New customer {$u->name} registered", 'at' => $u->created_at, 'url' => route('admin.customers.index', ['q' => $u->email])]))
+            ->merge(Enquiry::query()->latest()->take(6)->get()->map(fn ($e) => ['icon' => 'inbox', 'color' => '#c4a06a', 'text' => "Enquiry from {$e->name} — {$e->subject}", 'at' => $e->created_at, 'url' => route('admin.enquiries.show', $e)]))
+            ->merge(Payment::query()->where('status', 'captured')->latest('id')->take(6)->get()->map(fn ($p) => ['icon' => 'credit-card', 'color' => '#c4697f', 'text' => 'Payment received — ₹'.number_format($p->amount), 'at' => $p->paid_at ?? $p->created_at, 'url' => route('admin.payments.show', $p)]));
 
-        return $out;
+        return $items->filter(fn ($i) => $i['at'])->sortByDesc('at')->take(6)->values()->all();
     }
 }

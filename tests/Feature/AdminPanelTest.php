@@ -38,7 +38,7 @@ class AdminPanelTest extends TestCase
         $this->post('/admin/login', ['email' => 'admin@example.test', 'password' => 'secret-pass-123'])->assertRedirect('/admin');
         $this->assertAuthenticated('admin');
         $this->assertGuest('web');
-        $this->get('/admin')->assertOk()->assertSee('Enquiries received');
+        $this->get('/admin')->assertOk()->assertSee('Sales overview')->assertSee('Recent activity');
 
         $this->post('/admin/logout')->assertRedirect('/admin/login');
         $this->assertGuest('admin');

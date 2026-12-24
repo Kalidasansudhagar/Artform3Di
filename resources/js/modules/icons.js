@@ -65,6 +65,14 @@ import {
     House,
     Store,
     X,
+    IndianRupee,
+    ShoppingCart,
+    TriangleAlert,
+    UserPlus,
+    ChevronRight,
+    CalendarDays,
+    TrendingUp,
+    TrendingDown,
 } from 'lucide';
 
 // Only the icons used in the views are bundled. Add new ones here when using <x-icon>.
@@ -134,6 +142,14 @@ const icons = {
     House,
     Store,
     X,
+    IndianRupee,
+    ShoppingCart,
+    TriangleAlert,
+    UserPlus,
+    ChevronRight,
+    CalendarDays,
+    TrendingUp,
+    TrendingDown,
 };
 
 export function initIcons() {

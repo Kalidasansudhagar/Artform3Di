@@ -26,6 +26,32 @@ const niceStep = (value) => {
     return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * exp;
 };
 
+// Monotone cubic curve (Fritsch–Carlson): smooth, and never dips below the baseline between points.
+const smoothPath = (pts) => {
+    if (pts.length < 3) return pts.map(([px, py], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${py.toFixed(1)}`).join('');
+    const n = pts.length;
+    const dx = [], slope = [], tangent = [];
+    for (let i = 0; i < n - 1; i++) {
+        dx[i] = pts[i + 1][0] - pts[i][0];
+        slope[i] = (pts[i + 1][1] - pts[i][1]) / dx[i];
+    }
+    tangent[0] = slope[0];
+    tangent[n - 1] = slope[n - 2];
+    for (let i = 1; i < n - 1; i++) tangent[i] = slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2;
+    for (let i = 0; i < n - 1; i++) {
+        if (slope[i] === 0) { tangent[i] = 0; tangent[i + 1] = 0; continue; }
+        const a = tangent[i] / slope[i], b = tangent[i + 1] / slope[i], h = a * a + b * b;
+        if (h > 9) { const t = 3 / Math.sqrt(h); tangent[i] = t * a * slope[i]; tangent[i + 1] = t * b * slope[i]; }
+    }
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 0; i < n - 1; i++) {
+        const c1x = pts[i][0] + dx[i] / 3, c1y = pts[i][1] + (tangent[i] * dx[i]) / 3;
+        const c2x = pts[i + 1][0] - dx[i] / 3, c2y = pts[i + 1][1] - (tangent[i + 1] * dx[i]) / 3;
+        d += `C${c1x.toFixed(1)},${c1y.toFixed(1)} ${c2x.toFixed(1)},${c2y.toFixed(1)} ${pts[i + 1][0].toFixed(1)},${pts[i + 1][1].toFixed(1)}`;
+    }
+    return d;
+};
+
 export function initRevenueChart(container) {
     const data = JSON.parse(container.dataset.series);
     const isCurrency = container.dataset.format === 'currency';
@@ -60,7 +86,7 @@ export function initRevenueChart(container) {
         const values = points.map((p) => p.value);
         const peak = Math.max(...values) * 1.08;
         // Counts tick in whole numbers; an all-zero series still gets a readable 0–4 axis.
-        const rawStep = peak > 0 ? niceStep(peak / 4) : 1;
+        const rawStep = peak > 0 ? niceStep(peak / 4) : isCurrency ? 1000 : 1;
         const tickStep = isCurrency ? rawStep : Math.max(1, Math.ceil(rawStep));
         const ticks = peak > 0 ? Math.max(1, Math.ceil(peak / tickStep)) : 4;
         const max = tickStep * ticks;
@@ -94,7 +120,7 @@ export function initRevenueChart(container) {
             svg.append(label);
         });
 
-        const line = points.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.value).toFixed(1)}`).join('');
+        const line = smoothPath(points.map((p, i) => [x(i), y(p.value)]));
         svg.append(el('path', { d: `${line}L${x(points.length - 1)},${baseline}L${x(0)},${baseline}Z`, fill: COLORS.series, 'fill-opacity': 0.1 }));
         svg.append(el('path', { d: line, fill: 'none', stroke: COLORS.series, 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
 

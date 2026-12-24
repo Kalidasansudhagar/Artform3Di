@@ -90,7 +90,7 @@
     "isDynamicEntry": true
   },
   "resources/css/app.css": {
-    "file": "assets/app-Dst0IJtz.css",
+    "file": "assets/app-CWLomJ55.css",
     "name": "app",
     "names": [
       "app.css"
@@ -99,13 +99,13 @@
     "isEntry": true
   },
   "resources/js/admin/revenue-chart.js": {
-    "file": "assets/revenue-chart-DlEgzont.js",
+    "file": "assets/revenue-chart-B0wKmc-e.js",
     "name": "revenue-chart",
     "src": "resources/js/admin/revenue-chart.js",
     "isDynamicEntry": true
   },
   "resources/js/app.js": {
-    "file": "assets/app-CT_DqOD8.js",
+    "file": "assets/app-fsd-xPDj.js",
     "name": "app",
     "src": "resources/js/app.js",
     "isEntry": true,
