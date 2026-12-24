@@ -16,6 +16,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn (Request $request) => $request->is('admin', 'admin/*') ? route('admin.login') : route('login'));
         // Signed-in users opening the sign-in or register pages go to their account.
         $middleware->redirectUsersTo(fn (Request $request) => $request->user()?->is_admin && $request->is('admin', 'admin/*') ? route('admin.dashboard') : route('account'));
+        // Password-protects the whole site while it is being tested (SITE_LOCK_USER / SITE_LOCK_PASSWORD in .env).
+        $middleware->prepend(\App\Http\Middleware\SiteLock::class);
         $middleware->web(append: [\App\Http\Middleware\SecurityHeaders::class, \App\Http\Middleware\ApplySiteSettings::class]);
         $middleware->validateCsrfTokens(except: ['razorpay/webhook']);
     })

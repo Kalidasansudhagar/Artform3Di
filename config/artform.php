@@ -81,4 +81,13 @@ return [
         'poster' => 'assets/images/hero/hero-poster.svg',
     ],
 
+
+    /*
+    | Site lock: while testing, visitors must enter this username and password
+    | (browser sign-in box). Leave either empty to open the site to everyone.
+    */
+    'site_lock' => [
+        'user' => env('SITE_LOCK_USER'),
+        'password' => env('SITE_LOCK_PASSWORD'),
+    ],
 ];
